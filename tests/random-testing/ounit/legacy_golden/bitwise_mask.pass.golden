@@ -1,0 +1,7 @@
+../fixtures/legacy/bitwise_mask.pass.c:6:20: error: Type error
+/*@ requires (x & (-256i32)) == 0i32;
+                   ^~~~~~~ 
+Expression '-256'i32' has type 'i32'.
+I expected it to have type 'integer' because of ../fixtures/legacy/bitwise_mask.pass.c:6:15:
+/*@ requires (x & (-256i32)) == 0i32;
+              ^

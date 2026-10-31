@@ -1,0 +1,3 @@
+../fixtures/legacy/cast_equality.pass.c:5:9: error: Unsupported cast from integer to u64.
+        (u64)v == 123456u64;
+        ^~~~~~ 
