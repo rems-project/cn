@@ -175,19 +175,23 @@ let generate_c_local_ownership_entry_inj
             pp_expression
             (generate_c_local_ownership_entry_fcall sym_and_ctype))
     in
+    (* An initialiser list has no location *)
+    let has_position loc =
+      match Cerb_location.bbox [ loc ] with `Bbox _ -> true | `Other _ -> false
+    in
     (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
     let rec aux unregistered text_injs = function
       | [] -> (unregistered, text_injs)
       | (sym, e_opt) :: decls ->
         let ctype = find_ctype_from_bindings bindings sym in
         (match e_opt with
-         | Some (A.AnnotatedExpression (_, _, e_loc, _)) ->
+         | Some (A.AnnotatedExpression (_, _, e_loc, _)) when has_position e_loc ->
            let start_inj =
              (get_start_loc e_loc, [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ])
            in
            let end_inj = (get_end_loc e_loc, [ ")" ]) in
            aux unregistered (text_injs @ [ start_inj; end_inj ]) decls
-         | None -> aux (unregistered @ [ (sym, ctype) ]) text_injs decls)
+         | _ -> aux (unregistered @ [ (sym, ctype) ]) text_injs decls)
     in
     let unregistered, text_injs = aux [] [] decls in
     (* Other locals are registered after the declaration *)
