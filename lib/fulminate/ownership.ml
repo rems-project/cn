@@ -401,7 +401,7 @@ type block_local_injs =
   { standard_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
     gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list
-      (* <ctype> __cn_gcc_N = , needed for GCC-stats-as-exprs *)
+      (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
   }
 
 let empty_block_local_injs = { standard_injs = []; gcc_stat_as_expr_injs = [] }
