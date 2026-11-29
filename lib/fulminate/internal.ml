@@ -50,7 +50,7 @@ let generate_stack_local_var_inj_strs
       fn_sym
       (sigm : _ CF.AilSyntax.sigma)
   =
-  let fn_ownership_stats_opt, (block_ownership_injs, gcc_injs) =
+  let fn_ownership_stats_opt, (block_ownership_injs, gcc_injs, local_entry_injs) =
     OE.get_c_fn_local_ownership_checking_injs ~contains_user_spec cerb_conf fn_sym sigm
   in
   let (entry_ownership_str, exit_ownership_str), block_ownership_injs =
@@ -99,9 +99,22 @@ let generate_stack_local_var_inj_strs
          (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
       gcc_injs
   in
+  (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
+  let local_entry_strs =
+    List.concat_map
+      (fun (loc, entry_register_fcall) ->
+         let entry_register_fcall_str =
+           doc_to_pretty_string
+             CF.Pp_ail.(with_executable_spec pp_expression entry_register_fcall)
+         in
+         [ (get_start_loc loc, [ "(" ^ entry_register_fcall_str ^ ", " ]);
+           (get_end_loc loc, [ ")" ])
+         ])
+      local_entry_injs
+  in
   { entry_ownership_str;
     exit_ownership_str;
-    block_ownership_stmts = block_ownership_stmts @ gcc_strs;
+    block_ownership_stmts = block_ownership_stmts @ gcc_strs @ local_entry_strs;
     return_ownership_stmts
   }
 

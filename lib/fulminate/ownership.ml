@@ -157,6 +157,13 @@ let rec gen_loop_ownership_entry_decls bindings = function
        failwith error_msg)
 
 
+type c_local_entry_injs =
+  { entry_register_injs :
+      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression) list;
+    addr_cn_injs :
+      (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list
+  }
+
 let generate_c_local_ownership_entry_inj
       ~contains_user_spec
       ~is_forloop
@@ -167,8 +174,20 @@ let generate_c_local_ownership_entry_inj
   if is_forloop then (
     (* TODO: handle register-ness separately *)
     let new_decls = gen_loop_ownership_entry_decls bindings decls in
-    [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ])
+    { entry_register_injs = [];
+      addr_cn_injs = [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ]
+    })
   else (
+    let entry_register_injs =
+      List.filter_map
+        (fun (sym, e_opt) ->
+           let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
+           match e_opt with
+           | Some (A.AnnotatedExpression (_, _, e_loc, _)) when not is_register ->
+             Some (e_loc, generate_c_local_ownership_entry_fcall (sym, ctype))
+           | _ -> None)
+        decls
+    in
     let addr_cn_bs_and_ss =
       List.map
         (fun (sym, _) ->
@@ -177,7 +196,9 @@ let generate_c_local_ownership_entry_inj
         decls
     in
     let addr_cn_bs, addr_cn_ss = List.split addr_cn_bs_and_ss in
-    [ (get_end_loc loc, List.concat addr_cn_bs, List.concat addr_cn_ss) ])
+    { entry_register_injs;
+      addr_cn_injs = [ (get_end_loc loc, List.concat addr_cn_bs, List.concat addr_cn_ss) ]
+    })
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
@@ -406,16 +427,21 @@ let get_c_control_flow_ownership_injs stat =
 type block_local_injs =
   { standard_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
-    gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list
-      (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
+    gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list;
+    (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
+    local_entry_injs : (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression) list
   }
 
-let empty_block_local_injs = { standard_injs = []; gcc_stat_as_expr_injs = [] }
+let empty_block_local_injs =
+  { standard_injs = []; gcc_stat_as_expr_injs = []; local_entry_injs = [] }
+
 
 (* Most common case - no injections for GCC stats-as-exprs *)
-let ret_standard_injs injs = { standard_injs = injs; gcc_stat_as_expr_injs = [] }
+let ret_standard_injs injs = { empty_block_local_injs with standard_injs = injs }
 
-let ret_gcc_injs injs = { standard_injs = []; gcc_stat_as_expr_injs = injs }
+let ret_gcc_injs injs = { empty_block_local_injs with gcc_stat_as_expr_injs = injs }
+
+let ret_local_entry_injs injs = { empty_block_local_injs with local_entry_injs = injs }
 
 let concat_block_local_injs injs =
   let ret = ref empty_block_local_injs in
@@ -424,7 +450,8 @@ let concat_block_local_injs injs =
        ret
        := { standard_injs = !ret.standard_injs @ block_local_injs.standard_injs;
             gcc_stat_as_expr_injs =
-              !ret.gcc_stat_as_expr_injs @ block_local_injs.gcc_stat_as_expr_injs
+              !ret.gcc_stat_as_expr_injs @ block_local_injs.gcc_stat_as_expr_injs;
+            local_entry_injs = !ret.local_entry_injs @ block_local_injs.local_entry_injs
           })
     injs;
   !ret
@@ -564,7 +591,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
     in
     match s_ with
     | A.(AilSdeclaration decls) ->
-      let injs =
+      let entry_injs =
         generate_c_local_ownership_entry_inj
           ~contains_user_spec
           ~is_forloop
@@ -578,7 +605,11 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
              match e_opt with Some e -> aux_expr e | None -> empty_block_local_injs)
           decls
       in
-      concat_block_local_injs [ ret_standard_injs injs; concat_block_local_injs injs' ]
+      concat_block_local_injs
+        [ ret_standard_injs entry_injs.addr_cn_injs;
+          ret_local_entry_injs entry_injs.entry_register_injs;
+          concat_block_local_injs injs'
+        ]
     | AilSblock
         ( bs,
           ([ A.{ loc = decl_loc; node = AilSdeclaration decls; _ };
@@ -586,7 +617,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
            ] as ss) ) ->
       if is_forloop then (
         (* WIP: special case for for-loops *)
-        let inj =
+        let entry_injs =
           generate_c_local_ownership_entry_inj
             ~contains_user_spec
             ~is_forloop
@@ -595,7 +626,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
             bs
         in
         let injs' = aux_stmt [] s in
-        concat_block_local_injs [ ret_standard_injs inj; injs' ])
+        concat_block_local_injs [ ret_standard_injs entry_injs.addr_cn_injs; injs' ])
       else
         gen_standard_block_injs (bs, ss) aux_stmt loc
     | AilSblock (bs, ss) -> gen_standard_block_injs (bs, ss) aux_stmt loc
@@ -626,7 +657,7 @@ let get_c_block_entry_exit_injs ~contains_user_spec cerb_conf stat =
       (fun (loc, bs, ss) -> { loc; bs_and_ss = (bs, ss); injection_kind = NonReturnInj })
       injs.standard_injs
   in
-  (standard_injs, injs.gcc_stat_as_expr_injs)
+  (standard_injs, injs.gcc_stat_as_expr_injs, injs.local_entry_injs)
 
 
 let rec remove_duplicates ds = function
@@ -644,7 +675,7 @@ let rec remove_duplicates ds = function
 
 
 let get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf statement =
-  let injs, gcc_injs =
+  let injs, gcc_injs, local_entry_injs =
     get_c_block_entry_exit_injs ~contains_user_spec cerb_conf statement
   in
   let injs' = get_c_control_flow_ownership_injs statement in
@@ -683,7 +714,7 @@ let get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf stat
          })
       locs
   in
-  (combined_injs, gcc_injs)
+  (combined_injs, gcc_injs, local_entry_injs)
 
 
 let get_c_fn_local_ownership_checking_injs
@@ -703,8 +734,8 @@ let get_c_fn_local_ownership_checking_injs
     let ownership_stats_pair =
       get_c_local_ownership_checking ~contains_user_spec params
     in
-    let block_standard_injs, block_gcc_injs =
+    let block_injs =
       get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf fn_body
     in
-    (Some ownership_stats_pair, (block_standard_injs, block_gcc_injs))
-  | _, _ -> (None, ([], []))
+    (Some ownership_stats_pair, block_injs)
+  | _, _ -> (None, ([], [], []))
