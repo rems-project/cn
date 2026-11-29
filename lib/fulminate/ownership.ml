@@ -158,7 +158,7 @@ let generate_c_local_ownership_entry_inj
   if is_forloop then (
     (* TODO: handle register-ness separately *)
     let new_decls = gen_loop_ownership_entry_decls bindings decls in
-    [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ])
+    ([ (loc, bindings, [ A.AilSdeclaration new_decls ]) ], []))
   else (
     let ownership_bs_and_ss =
       List.map
@@ -171,7 +171,7 @@ let generate_c_local_ownership_entry_inj
         decls
     in
     let bs, ss = List.split ownership_bs_and_ss in
-    [ (get_end_loc loc, List.concat bs, List.concat ss) ])
+    ([ (get_end_loc loc, List.concat bs, List.concat ss) ], []))
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
@@ -563,7 +563,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
     in
     match s_ with
     | A.(AilSdeclaration decls) ->
-      let injs =
+      let injs, text_injs =
         generate_c_local_ownership_entry_inj
           ~contains_user_spec
           ~is_forloop
@@ -577,7 +577,8 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
              match e_opt with Some e -> aux_expr e | None -> empty_block_local_injs)
           decls
       in
-      concat_block_local_injs [ ret_standard_injs injs; concat_block_local_injs injs' ]
+      concat_block_local_injs
+        [ ret_standard_injs injs; ret_gcc_injs text_injs; concat_block_local_injs injs' ]
     | AilSblock
         ( bs,
           ([ A.{ loc = decl_loc; node = AilSdeclaration decls; _ };
@@ -585,7 +586,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
            ] as ss) ) ->
       if is_forloop then (
         (* WIP: special case for for-loops *)
-        let inj =
+        let inj, _ =
           generate_c_local_ownership_entry_inj
             ~contains_user_spec
             ~is_forloop
