@@ -159,9 +159,10 @@ let rec gen_loop_ownership_entry_decls bindings = function
 
 type c_local_entry_injs =
   { entry_register_injs :
-      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression) list;
-    addr_cn_injs :
+      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression list) list;
+    post_decl_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list
+      (* Registration of locals not registered within an initialiser + <sym>_addr_cn declarations *)
   }
 
 let generate_c_local_ownership_entry_inj
@@ -175,18 +176,31 @@ let generate_c_local_ownership_entry_inj
     (* TODO: handle register-ness separately *)
     let new_decls = gen_loop_ownership_entry_decls bindings decls in
     { entry_register_injs = [];
-      addr_cn_injs = [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ]
+      post_decl_injs = [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ]
     })
   else (
-    let entry_register_injs =
-      List.filter_map
-        (fun (sym, e_opt) ->
+    (* Unregistered locals are registered in the next initialiser *)
+    let entry_register_injs, unregistered =
+      List.fold_left
+        (fun (injs, unregistered) (sym, e_opt) ->
            let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
-           match e_opt with
-           | Some (A.AnnotatedExpression (_, _, e_loc, _)) when not is_register ->
-             Some (e_loc, generate_c_local_ownership_entry_fcall (sym, ctype))
-           | _ -> None)
+           if is_register then
+             (injs, unregistered)
+           else (
+             let unregistered = unregistered @ [ (sym, ctype) ] in
+             match e_opt with
+             | Some (A.AnnotatedExpression (_, _, e_loc, _)) ->
+               let entry_fcalls =
+                 List.map generate_c_local_ownership_entry_fcall unregistered
+               in
+               (injs @ [ (e_loc, entry_fcalls) ], [])
+             | None -> (injs, unregistered)))
+        ([], [])
         decls
+    in
+    (* if any unregistered vars remaining, register them after the declaration *)
+    let post_decl_entry_register_stats =
+      List.filter_map (generate_c_local_ownership_entry ~is_register:false) unregistered
     in
     let addr_cn_bs_and_ss =
       List.map
@@ -197,7 +211,11 @@ let generate_c_local_ownership_entry_inj
     in
     let addr_cn_bs, addr_cn_ss = List.split addr_cn_bs_and_ss in
     { entry_register_injs;
-      addr_cn_injs = [ (get_end_loc loc, List.concat addr_cn_bs, List.concat addr_cn_ss) ]
+      post_decl_injs =
+        [ ( get_end_loc loc,
+            List.concat addr_cn_bs,
+            post_decl_entry_register_stats @ List.concat addr_cn_ss )
+        ]
     })
 
 
@@ -429,7 +447,8 @@ type block_local_injs =
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
     gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list;
     (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
-    local_entry_injs : (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression) list
+    local_entry_injs :
+      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression list) list
   }
 
 let empty_block_local_injs =
@@ -599,7 +618,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
           decls
       in
       concat_block_local_injs
-        [ ret_standard_injs entry_injs.addr_cn_injs;
+        [ ret_standard_injs entry_injs.post_decl_injs;
           ret_local_entry_injs entry_injs.entry_register_injs;
           concat_block_local_injs injs'
         ]
@@ -619,7 +638,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
             bs
         in
         let injs' = aux_stmt [] s in
-        concat_block_local_injs [ ret_standard_injs entry_injs.addr_cn_injs; injs' ])
+        concat_block_local_injs [ ret_standard_injs entry_injs.post_decl_injs; injs' ])
       else
         gen_standard_block_injs (bs, ss) aux_stmt loc
     | AilSblock (bs, ss) -> gen_standard_block_injs (bs, ss) aux_stmt loc
