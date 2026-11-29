@@ -444,17 +444,10 @@ let ret_gcc_injs injs = { empty_block_local_injs with gcc_stat_as_expr_injs = in
 let ret_local_entry_injs injs = { empty_block_local_injs with local_entry_injs = injs }
 
 let concat_block_local_injs injs =
-  let ret = ref empty_block_local_injs in
-  List.iter
-    (fun (block_local_injs : block_local_injs) ->
-       ret
-       := { standard_injs = !ret.standard_injs @ block_local_injs.standard_injs;
-            gcc_stat_as_expr_injs =
-              !ret.gcc_stat_as_expr_injs @ block_local_injs.gcc_stat_as_expr_injs;
-            local_entry_injs = !ret.local_entry_injs @ block_local_injs.local_entry_injs
-          })
-    injs;
-  !ret
+  { standard_injs = List.concat_map (fun injs -> injs.standard_injs) injs;
+    gcc_stat_as_expr_injs = List.concat_map (fun injs -> injs.gcc_stat_as_expr_injs) injs;
+    local_entry_injs = List.concat_map (fun injs -> injs.local_entry_injs) injs
+  }
 
 
 (* Ghost state tracking for stack-allocated variables in blocks *)
