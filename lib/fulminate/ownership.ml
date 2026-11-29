@@ -400,7 +400,7 @@ let get_c_control_flow_ownership_injs stat =
 type block_local_injs =
   { standard_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
-    gcc_stat_as_expr_injs : (Cerb_location.t * (C.qualifiers * C.ctype * Sym.t)) list
+    gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list
       (* <ctype> __cn_gcc_N = , needed for GCC-stats-as-exprs *)
   }
 
@@ -465,7 +465,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
              let gcc_cn_ret_sym =
                Sym.fresh ("__cn_gcc_" ^ Pp.plain (Sym.pp (Sym.fresh_anon ())))
              in
-             let qs, ctype =
+             let ctype =
                (* Based on CF.Translation_aux.qualified_ctype_of *)
                match
                  CF.ErrorMonad.runErrorMonad
@@ -475,8 +475,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
                       (CF.Implementation.integerImpl ())
                       gtc)
                with
-               | Right (CF.GenTypes.LValueType (qs, ty, _)) -> (qs, ty)
-               | Right (CF.GenTypes.RValueType ty) -> (CF.Ctype.no_qualifiers, ty)
+               | Right (CF.GenTypes.LValueType (_, ty, _)) | Right (RValueType ty) -> ty
                | Left
                    ( _,
                      CF.TypingError.TError_MiscError
@@ -485,7 +484,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
                | _ -> failwith "impossible case"
              in
              let ret_inj_1 =
-               ret_gcc_injs [ (get_start_loc loc', (qs, ctype, gcc_cn_ret_sym)) ]
+               ret_gcc_injs [ (get_start_loc loc', (ctype, gcc_cn_ret_sym)) ]
              in
              let ret_inj_2 =
                ret_standard_injs

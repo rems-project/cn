@@ -51,5 +51,4 @@ val get_c_fn_local_ownership_checking_injs
    * GenTypes.genTypeCategory AilSyntax.statement_ list)
   * ('b list * GenTypes.genTypeCategory AilSyntax.statement_ list))
     option
-  * (ownership_injection list
-    * (Cerb_location.t * (Ctype.qualifiers * Ctype.ctype * Sym.t)) list)
+  * (ownership_injection list * (Cerb_location.t * (Ctype.ctype * Sym.t)) list)

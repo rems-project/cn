@@ -91,9 +91,10 @@ let generate_stack_local_var_inj_strs
   (* <ctype> __cn_gcc_N = *)
   let gcc_strs =
     List.map
-      (fun (loc, (qs, ctype, gcc_cn_ret_sym)) ->
+      (fun (loc, (ctype, gcc_cn_ret_sym)) ->
          let ctype_str =
-           doc_to_pretty_string CF.Pp_ail.(with_executable_spec (pp_ctype qs) ctype)
+           doc_to_pretty_string
+             CF.Pp_ail.(with_executable_spec (pp_ctype C.no_qualifiers) ctype)
          in
          (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
       gcc_injs
