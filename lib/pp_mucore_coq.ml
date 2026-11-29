@@ -871,29 +871,7 @@ let pp_pure_memop = function
     !^""
 
 
-let rec pp_mem_constraint = function
-  | Mem_common.MC_empty -> pp_constructor0 "MC_empty"
-  | Mem_common.MC_eq (x, y) ->
-    pp_constructor
-      "MC_eq"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_le (x, y) ->
-    pp_constructor
-      "MC_le"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_lt (x, y) ->
-    pp_constructor
-      "MC_lt"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_in_device x ->
-    pp_constructor "MC_in_device" [ Impl_mem.pp_integer_value_for_coq x ]
-  | Mem_common.MC_or (x, y) ->
-    pp_constructor "MC_or" [ pp_mem_constraint x; pp_mem_constraint y ]
-  | Mem_common.MC_conj xs -> pp_constructor "MC_conj" [ pp_list pp_mem_constraint xs ]
-  | Mem_common.MC_not x -> pp_constructor "MC_not" [ pp_mem_constraint x ]
-
-
-and pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
+let rec pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
   pp_constructor1
     "Pexpr"
     [ pp_location loc;
@@ -908,10 +886,6 @@ and pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
          pp_constructor1
            "PEop"
            [ pp_core_binop op; pp_pexpr pp_type e1; pp_pexpr pp_type e2 ]
-       | PEconstrained cs ->
-         pp_constructor1
-           "PEconstrained"
-           [ pp_list (pp_pair pp_mem_constraint (pp_pexpr pp_type)) cs ]
        (* | PEbitwise_binop (op, e1, e2) -> *)
        (*   pp_constructor1 *)
        (*     "PEbitwise_binop" *)

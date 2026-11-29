@@ -70,7 +70,6 @@ val is_remt_iop : iop -> bool
 type 'TY pexpr_ =
   | PEsym of Sym.t
   | PEval of 'TY value
-  | PEconstrained of (Cerb_frontend.Mem.mem_iv_constraint * 'TY pexpr) list
   | PEundef of Locations.t * Cerb_frontend.Undefined.undefined_behaviour
   | PEerror of string * 'TY pexpr
   | PEctor of ctor * 'TY pexpr list

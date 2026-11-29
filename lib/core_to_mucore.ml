@@ -207,9 +207,6 @@ let rec n_pexpr ~inherit_loc loc (Pexpr (annots, bty, pe)) : unit Mucore.pexpr =
   | PEsym sym1 -> annotate (PEsym sym1)
   | PEimpl _i -> assert_error loc !^"PEimpl not inlined"
   | PEval v -> annotate (PEval (n_val loc v))
-  | PEconstrained l ->
-    let l = List.map (fun (c, e) -> (c, n_pexpr loc e)) l in
-    annotate (PEconstrained l)
   | PEundef (l, u) -> annotate (PEundef (l, u))
   | PEerror (err, e') -> annotate (PEerror (err, n_pexpr loc e'))
   | PEctor (ctor, args) ->
