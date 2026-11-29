@@ -187,12 +187,19 @@ let generate_c_local_ownership_entry_inj
       | (sym, e_opt) :: decls ->
         let ctype = find_ctype_from_bindings bindings sym in
         (match e_opt with
-         | Some (A.AnnotatedExpression (_, _, e_loc, _))
+         | Some (A.AnnotatedExpression (_, _, e_loc, e_))
            when has_position e_loc && not (is_array ctype) ->
-           let start_inj =
-             (get_start_loc e_loc, [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ])
+           (* A constant is not a null pointer constant inside a comma expression *)
+           let cast_start, cast_end =
+             match (rm_ctype ctype, e_) with
+             | C.Pointer _, A.AilEconst _ -> ("(typeof(" ^ Sym.pp_string sym ^ "))(", ")")
+             | _ -> ("", "")
            in
-           let end_inj = (get_end_loc e_loc, [ ")" ]) in
+           let start_inj =
+             ( get_start_loc e_loc,
+               [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ^ cast_start ] )
+           in
+           let end_inj = (get_end_loc e_loc, [ cast_end ^ ")" ]) in
            aux unregistered (text_injs @ [ start_inj; end_inj ]) decls
          | _ -> aux (unregistered @ [ (sym, ctype) ]) text_injs decls)
     in
