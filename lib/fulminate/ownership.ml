@@ -202,14 +202,15 @@ let generate_c_local_ownership_entry_inj
                     (_, _, _, (AilEstruct _ | AilEarray _ | AilEunion _)))
              | None ->
                (injs, unregistered)
-             | Some (A.AnnotatedExpression (_, _, e_loc, e_)) ->
+             | Some (A.AnnotatedExpression (_, _, e_loc, _) as e) ->
                let entry_register_fcalls =
                  List.map generate_c_local_ownership_entry_fcall unregistered
                in
                (* A constant is not a null pointer constant inside a comma expression, so the constant initialiser needs to be explicitly cast to the pointer type *)
                let cast_ctype =
-                 match (rm_ctype ctype, e_) with
-                 | C.Pointer _, A.AilEconst _ -> Some ctype
+                 match rm_ctype ctype with
+                 | C.Pointer _ when CF.AilSyntaxAux.is_null_pointer_constant e ->
+                   Some ctype
                  | _ -> None
                in
                ( injs @ [ { initialiser_loc = e_loc; entry_register_fcalls; cast_ctype } ],
