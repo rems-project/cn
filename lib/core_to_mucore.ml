@@ -140,14 +140,22 @@ let ensure_pexpr_ctype loc err pe : Mu.act =
   | _ -> assert_error loc (err ^^ colon ^^^ CF.Pp_core.Basic.pp_pexpr pe)
 
 
+let ctor_of_dtor : dtor -> ctor = function
+  | Dnil bt -> Cnil bt
+  | Dcons -> Ccons
+  | Dtuple -> Ctuple
+  | Dspecified -> Cspecified
+  | Dunspecified -> Cunspecified
+
+
 let rec core_to__pattern ~inherit_loc loc (Pattern (annots, pat_)) =
   let loc = (if inherit_loc then Locations.update loc else Fun.id) (get_loc_ annots) in
   let wrap pat_ = Mu.Pattern (loc, annots, (), pat_) in
   match pat_ with
   | CaseBase (msym, cbt1) -> wrap (CaseBase (msym, cbt1))
-  | CaseCtor (ctor, pats) ->
+  | CaseDtor (dtor, pats) ->
     let pats = Lem_pervasives.map (core_to__pattern ~inherit_loc loc) pats in
-    wrap (CaseCtor (ctor, pats))
+    wrap (CaseCtor (ctor_of_dtor dtor, pats))
 
 
 let rec n_ov loc ov =
