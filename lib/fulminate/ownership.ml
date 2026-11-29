@@ -179,13 +179,16 @@ let generate_c_local_ownership_entry_inj
     let has_position loc =
       match Cerb_location.bbox [ loc ] with `Bbox _ -> true | `Other _ -> false
     in
+    (* An array cannot be initialised by a comma expression, e.g. char s[] = "abc" *)
+    let is_array ctype = match rm_ctype ctype with C.Array _ -> true | _ -> false in
     (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
     let rec aux unregistered text_injs = function
       | [] -> (unregistered, text_injs)
       | (sym, e_opt) :: decls ->
         let ctype = find_ctype_from_bindings bindings sym in
         (match e_opt with
-         | Some (A.AnnotatedExpression (_, _, e_loc, _)) when has_position e_loc ->
+         | Some (A.AnnotatedExpression (_, _, e_loc, _))
+           when has_position e_loc && not (is_array ctype) ->
            let start_inj =
              (get_start_loc e_loc, [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ])
            in
