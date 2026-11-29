@@ -189,6 +189,10 @@ let generate_c_local_ownership_entry_inj
         (match e_opt with
          | Some (A.AnnotatedExpression (_, _, e_loc, e_))
            when has_position e_loc && not (is_array ctype) ->
+           (* int u, r = init(&u);  ->  int u, r = (register u, register r, init(&u)); *)
+           let entry_fcall_strs =
+             List.map entry_fcall_str (unregistered @ [ (sym, ctype) ])
+           in
            (* A constant is not a null pointer constant inside a comma expression *)
            let cast_start, cast_end =
              match (rm_ctype ctype, e_) with
@@ -197,10 +201,10 @@ let generate_c_local_ownership_entry_inj
            in
            let start_inj =
              ( get_start_loc e_loc,
-               [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ^ cast_start ] )
+               [ "(" ^ String.concat ", " entry_fcall_strs ^ ", " ^ cast_start ] )
            in
            let end_inj = (get_end_loc e_loc, [ cast_end ^ ")" ]) in
-           aux unregistered (text_injs @ [ start_inj; end_inj ]) decls
+           aux [] (text_injs @ [ start_inj; end_inj ]) decls
          | _ -> aux (unregistered @ [ (sym, ctype) ]) text_injs decls)
     in
     let unregistered, text_injs = aux [] [] decls in
