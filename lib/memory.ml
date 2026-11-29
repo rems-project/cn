@@ -13,9 +13,9 @@ open Sctypes
 
 let bits_per_byte = 8
 
-let z_of_ival iv = Option.get (IM.eval_integer_value iv)
+let z_of_ival iv = IM.integer_of_integer_value iv
 
-let int_of_ival iv = Z.to_int (Option.get (IM.eval_integer_value iv))
+let int_of_ival iv = Z.to_int (IM.integer_of_integer_value iv)
 
 let size_of_integer_type it = Option.get ((OI.get ()).sizeof_ity it)
 
