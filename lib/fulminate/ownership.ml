@@ -194,6 +194,14 @@ let generate_c_local_ownership_entry_inj
            else (
              let unregistered = unregistered @ [ (sym, ctype) ] in
              match e_opt with
+             (* These stay in unregistered, as they cannot be wrapped in a comma expression:
+                - an initialiser list, e.g. struct s x = { 1, 2 }, which also has no location
+                - a string literal initialising an array, e.g. char s[] = "abc" *)
+             | Some
+                 (A.AnnotatedExpression
+                    (_, _, _, (AilEstruct _ | AilEarray _ | AilEunion _)))
+             | None ->
+               (injs, unregistered)
              | Some (A.AnnotatedExpression (_, _, e_loc, e_)) ->
                let entry_register_fcalls =
                  List.map generate_c_local_ownership_entry_fcall unregistered
@@ -205,8 +213,7 @@ let generate_c_local_ownership_entry_inj
                  | _ -> None
                in
                ( injs @ [ { initialiser_loc = e_loc; entry_register_fcalls; cast_ctype } ],
-                 [] )
-             | None -> (injs, unregistered)))
+                 [] )))
         ([], [])
         decls
     in
