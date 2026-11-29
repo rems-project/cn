@@ -102,17 +102,27 @@ let generate_stack_local_var_inj_strs
   (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
   let local_entry_strs =
     List.concat_map
-      (fun (loc, entry_register_fcalls) ->
+      (fun (inj : OE.entry_register_inj) ->
          let entry_register_fcall_strs =
            List.map
              (fun entry_register_fcall ->
                 doc_to_pretty_string
                   CF.Pp_ail.(with_executable_spec pp_expression entry_register_fcall))
-             entry_register_fcalls
+             inj.entry_register_fcalls
          in
-         [ ( get_start_loc loc,
-             [ "(" ^ String.concat ", " entry_register_fcall_strs ^ ", " ] );
-           (get_end_loc loc, [ ")" ])
+         let cast_start, cast_end =
+           match inj.cast_ctype with
+           | Some ctype ->
+             let ctype_str =
+               doc_to_pretty_string
+                 CF.Pp_ail.(with_executable_spec (pp_ctype C.no_qualifiers) ctype)
+             in
+             ("(" ^ ctype_str ^ ")(", ")")
+           | None -> ("", "")
+         in
+         [ ( get_start_loc inj.initialiser_loc,
+             [ "(" ^ String.concat ", " entry_register_fcall_strs ^ ", " ^ cast_start ] );
+           (get_end_loc inj.initialiser_loc, [ cast_end ^ ")" ])
          ])
       local_entry_injs
   in
