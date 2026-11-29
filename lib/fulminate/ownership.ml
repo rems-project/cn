@@ -400,8 +400,8 @@ let get_c_control_flow_ownership_injs stat =
 type block_local_injs =
   { standard_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
-    gcc_stat_as_expr_injs : (Cerb_location.t * string list) list
-      (* One special string injection needed for GCC-stats-as-exprs *)
+    gcc_stat_as_expr_injs : (Cerb_location.t * (C.qualifiers * C.ctype * Sym.t)) list
+      (* <ctype> __cn_gcc_N = , needed for GCC-stats-as-exprs *)
   }
 
 let empty_block_local_injs = { standard_injs = []; gcc_stat_as_expr_injs = [] }
@@ -484,13 +484,9 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
                  failwith "untypeable integer constant"
                | _ -> failwith "impossible case"
              in
-             let gcc_cn_ret_str =
-               Pp.plain CF.Pp_ail.(with_executable_spec (pp_ctype qs) ctype)
-               ^ " "
-               ^ Sym.pp_string gcc_cn_ret_sym
-               ^ " = "
+             let ret_inj_1 =
+               ret_gcc_injs [ (get_start_loc loc', (qs, ctype, gcc_cn_ret_sym)) ]
              in
-             let ret_inj_1 = ret_gcc_injs [ (get_start_loc loc', [ gcc_cn_ret_str ]) ] in
              let ret_inj_2 =
                ret_standard_injs
                  [ ( get_end_loc loc',
@@ -618,9 +614,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
   aux_stmt bindings s
 
 
-let get_c_block_entry_exit_injs ~contains_user_spec cerb_conf stat
-  : ownership_injection list * (Cerb_location.t * string list) list
-  =
+let get_c_block_entry_exit_injs ~contains_user_spec cerb_conf stat =
   let injs = get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf [] stat in
   let standard_injs =
     List.map

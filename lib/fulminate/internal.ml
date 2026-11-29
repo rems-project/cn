@@ -88,9 +88,19 @@ let generate_stack_local_var_inj_strs
   let return_ownership_stmts, block_ownership_stmts =
     get_return_and_non_return_injs [] [] block_ownership_injs
   in
+  (* <ctype> __cn_gcc_N = *)
+  let gcc_strs =
+    List.map
+      (fun (loc, (qs, ctype, gcc_cn_ret_sym)) ->
+         let ctype_str =
+           doc_to_pretty_string CF.Pp_ail.(with_executable_spec (pp_ctype qs) ctype)
+         in
+         (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
+      gcc_injs
+  in
   { entry_ownership_str;
     exit_ownership_str;
-    block_ownership_stmts = block_ownership_stmts @ gcc_injs;
+    block_ownership_stmts = block_ownership_stmts @ gcc_strs;
     return_ownership_stmts
   }
 
