@@ -160,18 +160,29 @@ let generate_c_local_ownership_entry_inj
     let new_decls = gen_loop_ownership_entry_decls bindings decls in
     ([ (loc, bindings, [ A.AilSdeclaration new_decls ]) ], []))
   else (
-    let ownership_bs_and_ss =
-      List.map
+    (* Don't instrument register variables -- taking their address is forbidden *)
+    let decls =
+      List.filter
         (fun (sym, _) ->
-           let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
-           generate_c_local_ownership_entry_bs_and_ss
-             ~contains_user_spec
-             ~is_register
-             (sym, ctype))
+           let _, ((_, _, is_register), _, _, _) = find_binding bindings sym in
+           not is_register)
         decls
     in
-    let bs, ss = List.split ownership_bs_and_ss in
-    ([ (get_end_loc loc, List.concat bs, List.concat ss) ], []))
+    let syms_and_ctypes =
+      List.map (fun (sym, _) -> (sym, find_ctype_from_bindings bindings sym)) decls
+    in
+    let entry_stats =
+      List.filter_map
+        (generate_c_local_ownership_entry ~is_register:false)
+        syms_and_ctypes
+    in
+    let addr_cn_bs, addr_cn_decls =
+      if contains_user_spec then
+        List.split (List.map (fun (sym, _) -> generate_c_local_cn_addr_var sym) decls)
+      else
+        ([], [])
+    in
+    ([ (get_end_loc loc, addr_cn_bs, entry_stats @ addr_cn_decls) ], []))
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
