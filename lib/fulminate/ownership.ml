@@ -168,13 +168,31 @@ let generate_c_local_ownership_entry_inj
            not is_register)
         decls
     in
-    let syms_and_ctypes =
-      List.map (fun (sym, _) -> (sym, find_ctype_from_bindings bindings sym)) decls
+    let entry_fcall_str sym_and_ctype =
+      CF.Pp_utils.to_plain_string
+        CF.Pp_ail.(
+          with_executable_spec
+            pp_expression
+            (generate_c_local_ownership_entry_fcall sym_and_ctype))
     in
+    (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
+    let rec aux unregistered text_injs = function
+      | [] -> (unregistered, text_injs)
+      | (sym, e_opt) :: decls ->
+        let ctype = find_ctype_from_bindings bindings sym in
+        (match e_opt with
+         | Some (A.AnnotatedExpression (_, _, e_loc, _)) ->
+           let start_inj =
+             (get_start_loc e_loc, [ "(" ^ entry_fcall_str (sym, ctype) ^ ", " ])
+           in
+           let end_inj = (get_end_loc e_loc, [ ")" ]) in
+           aux unregistered (text_injs @ [ start_inj; end_inj ]) decls
+         | None -> aux (unregistered @ [ (sym, ctype) ]) text_injs decls)
+    in
+    let unregistered, text_injs = aux [] [] decls in
+    (* Other locals are registered after the declaration *)
     let entry_stats =
-      List.filter_map
-        (generate_c_local_ownership_entry ~is_register:false)
-        syms_and_ctypes
+      List.filter_map (generate_c_local_ownership_entry ~is_register:false) unregistered
     in
     let addr_cn_bs, addr_cn_decls =
       if contains_user_spec then
@@ -182,7 +200,7 @@ let generate_c_local_ownership_entry_inj
       else
         ([], [])
     in
-    ([ (get_end_loc loc, addr_cn_bs, entry_stats @ addr_cn_decls) ], []))
+    ([ (get_end_loc loc, addr_cn_bs, entry_stats @ addr_cn_decls) ], text_injs))
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
