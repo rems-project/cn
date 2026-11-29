@@ -17,6 +17,12 @@ type ownership_injection =
     injection_kind : injection_kind
   }
 
+type entry_register_inj =
+  { initialiser_loc : Cerb_location.t;
+    entry_register_fcalls : GenTypes.genTypeCategory AilSyntax.expression list;
+    cast_ctype : Ctype.ctype option
+  }
+
 val cn_stack_depth_incr_sym : Sym.t
 
 val cn_stack_depth_decr_sym : Sym.t
@@ -53,4 +59,4 @@ val get_c_fn_local_ownership_checking_injs
     option
   * (ownership_injection list
     * (Cerb_location.t * (Ctype.ctype * Sym.t)) list
-    * (Cerb_location.t * GenTypes.genTypeCategory AilSyntax.expression list) list)
+    * entry_register_inj list)

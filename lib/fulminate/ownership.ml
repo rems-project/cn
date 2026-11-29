@@ -157,9 +157,14 @@ let rec gen_loop_ownership_entry_decls bindings = function
        failwith error_msg)
 
 
+type entry_register_inj =
+  { initialiser_loc : Cerb_location.t;
+    entry_register_fcalls : CF.GenTypes.genTypeCategory A.expression list;
+    cast_ctype : C.ctype option
+  }
+
 type c_local_entry_injs =
-  { entry_register_injs :
-      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression list) list;
+  { entry_register_injs : entry_register_inj list;
     post_decl_injs :
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list
       (* Registration of locals not registered within an initialiser + <sym>_addr_cn declarations *)
@@ -189,11 +194,18 @@ let generate_c_local_ownership_entry_inj
            else (
              let unregistered = unregistered @ [ (sym, ctype) ] in
              match e_opt with
-             | Some (A.AnnotatedExpression (_, _, e_loc, _)) ->
-               let entry_fcalls =
+             | Some (A.AnnotatedExpression (_, _, e_loc, e_)) ->
+               let entry_register_fcalls =
                  List.map generate_c_local_ownership_entry_fcall unregistered
                in
-               (injs @ [ (e_loc, entry_fcalls) ], [])
+               (* A constant is not a null pointer constant inside a comma expression, so the constant initialiser needs to be explicitly cast to the pointer type *)
+               let cast_ctype =
+                 match (rm_ctype ctype, e_) with
+                 | C.Pointer _, A.AilEconst _ -> Some ctype
+                 | _ -> None
+               in
+               ( injs @ [ { initialiser_loc = e_loc; entry_register_fcalls; cast_ctype } ],
+                 [] )
              | None -> (injs, unregistered)))
         ([], [])
         decls
@@ -447,8 +459,7 @@ type block_local_injs =
       (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
     gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list;
     (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
-    local_entry_injs :
-      (Cerb_location.t * CF.GenTypes.genTypeCategory A.expression list) list
+    local_entry_injs : entry_register_inj list
   }
 
 let empty_block_local_injs =
