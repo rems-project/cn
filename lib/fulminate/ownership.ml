@@ -98,6 +98,15 @@ let generate_c_local_ownership_entry_bs_and_ss
       ([], [ entry_fcall_stat ]))
 
 
+let generate_c_local_cn_addr_bs_ss ~contains_user_spec ~is_register sym =
+  (* Don't instrument register variables -- taking their address is forbidden *)
+  if contains_user_spec && not is_register then (
+    let addr_cn_binding, addr_cn_decl = generate_c_local_cn_addr_var sym in
+    ([ addr_cn_binding ], [ addr_cn_decl ]))
+  else
+    ([], [])
+
+
 (* int x = 0, y = 5;
 
    ->
@@ -160,18 +169,15 @@ let generate_c_local_ownership_entry_inj
     let new_decls = gen_loop_ownership_entry_decls bindings decls in
     [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ])
   else (
-    let ownership_bs_and_ss =
+    let addr_cn_bs_and_ss =
       List.map
         (fun (sym, _) ->
-           let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
-           generate_c_local_ownership_entry_bs_and_ss
-             ~contains_user_spec
-             ~is_register
-             (sym, ctype))
+           let _, ((_, _, is_register), _, _, _) = find_binding bindings sym in
+           generate_c_local_cn_addr_bs_ss ~contains_user_spec ~is_register sym)
         decls
     in
-    let bs, ss = List.split ownership_bs_and_ss in
-    [ (get_end_loc loc, List.concat bs, List.concat ss) ])
+    let addr_cn_bs, addr_cn_ss = List.split addr_cn_bs_and_ss in
+    [ (get_end_loc loc, List.concat addr_cn_bs, List.concat addr_cn_ss) ])
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
