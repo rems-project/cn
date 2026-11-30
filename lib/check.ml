@@ -1579,7 +1579,7 @@ let check_all_bytes_specified loc bytes =
 let extr from ct bytes = take (Memory.size_of_ctype ct) (drop from bytes)
 
 (* Returns the value obtained by interpreting the bytes at the C-type. *)
-let from_bytes_v loc (g : Global.t) = 
+let from_bytes_v loc (g : Global.t) =
   let open Memory in
   let rec aux bs = function
     | Sctypes.Void | Function _ | Array (_, None) -> assert false
@@ -1594,7 +1594,7 @@ let from_bytes_v loc (g : Global.t) =
     | Struct tag ->
       let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
       (struct__ tag)
-        (map (fun {offset;member;ct;_} -> (member, aux (extr offset ct bs) ct)) mems)
+        (map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems)
         loc
     | Integer ity -> combine_bytes loc ~wrap:true ity bs
     | Pointer _ ->
@@ -1606,9 +1606,10 @@ let from_bytes_v loc (g : Global.t) =
   in
   aux
 
+
 (* Returns the byte footprint that must be initialised for interpreting
    the bytes at the C-type. *)
-let from_bytes_read_fp (g : Global.t) = 
+let from_bytes_read_fp (g : Global.t) =
   let open Memory in
   let rec aux bs = function
     | Sctypes.Void | Function _ | Array (_, None) -> assert false
@@ -1616,7 +1617,7 @@ let from_bytes_read_fp (g : Global.t) =
       concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
     | Struct tag ->
       let mems, _fam = struct_members' (Sym.Map.find tag g.Global.struct_decls) in
-      concat_map (fun {offset;ct;_} -> aux (extr offset ct bs) ct) mems
+      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
     | Byte -> []
     | Union _ -> []
     | Integer _ -> bs
@@ -1624,12 +1625,14 @@ let from_bytes_read_fp (g : Global.t) =
   in
   aux
 
+
 let from_bytes_fp_init loc g bs ct =
   and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
 
+
 let from_bytes_fp_good loc g bs ct =
-  and_ (List.map (fun b -> good_ (Byte,b) loc) (from_bytes_read_fp g bs ct)) loc
-  
+  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
+
 
 let rec check_expr
           (labels : BT.t Mu.expr Mu.label_context)
@@ -2325,9 +2328,10 @@ let rec check_expr
            (match init with
             | Uninit -> add_r loc (P pred, O (default_ (Memory.bt_of_sct ct) here))
             | Init ->
-              let@ () = check_all_bytes_specified loc (from_bytes_read_fp global bytes ct) in
-              add_r loc (P pred, O (from_bytes_v loc global bytes ct))
-           ))
+              let@ () =
+                check_all_bytes_specified loc (from_bytes_read_fp global bytes ct)
+              in
+              add_r loc (P pred, O (from_bytes_v loc global bytes ct))))
       | Have _lc ->
         fail (fun _ ->
           { loc;

@@ -248,7 +248,14 @@ let builtin_funs
 
 let builtin_fun_defs =
   max_min_bits
-  @ [ not_def; is_null_def; ptr_eq_def; prov_eq_def; addr_eq_def; combine_prov_def; combine_prov_constr_def ]
+  @ [ not_def;
+      is_null_def;
+      ptr_eq_def;
+      prov_eq_def;
+      addr_eq_def;
+      combine_prov_def;
+      combine_prov_constr_def
+    ]
 
 
 let apply_builtin_funs fsym args loc =
