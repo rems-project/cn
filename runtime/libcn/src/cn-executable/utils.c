@@ -432,6 +432,11 @@ void c_add_to_ghost_state(
       (uintptr_t)ptr_to_local, size, stack_depth, global_error_msg_info);
 }
 
+void* c_add_wildcard_to_ghost_state(const volatile void* ptr, size_t size) {
+  ownership_ghost_state_set((uintptr_t)ptr, size, WILDCARD_DEPTH, global_error_msg_info);
+  return (void*)ptr;
+}
+
 /* Only called internally for tracking ownership of heap addresses */
 void c_add_to_ghost_state_internal(uintptr_t ptr_to_local,
     size_t size,
