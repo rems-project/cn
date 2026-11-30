@@ -28,7 +28,8 @@ let rec add_records_to_map_from_it it =
   | Cast (_cbt, t) -> add_records_to_map_from_it t
   | MemberShift (t, _tag, _id) -> add_records_to_map_from_it t
   | ArrayShift { base; ct = _; index = _ } -> add_records_to_map_from_it base
-  | CopyAllocId { addr; loc } -> List.iter add_records_to_map_from_it [ addr; loc ]
+  | AddrAllocId { addr; allocid } ->
+    List.iter add_records_to_map_from_it [ addr; allocid ]
   | HasAllocId loc -> add_records_to_map_from_it loc
   | SizeOf _ct -> ()
   | OffsetOf (_tag, _member) -> ()

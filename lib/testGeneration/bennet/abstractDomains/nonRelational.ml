@@ -352,7 +352,7 @@ module Make (B : BASIS) = struct
     | Cons (it1, it2)
     | MapGet (it1, it2)
     | ArrayShift { base = it1; index = it2; _ }
-    | CopyAllocId { addr = it1; loc = it2 }
+    | AddrAllocId { addr = it1; allocid = it2 }
     | Aligned { t = it1; align = it2 } ->
       dual_arg it1 it2
     | Let ((x, it1), it2) -> single_arg (T.subst (T.make_subst [ (x, it1) ]) it2)
@@ -574,7 +574,7 @@ module Make (B : BASIS) = struct
        | Cons (it1, it2)
        | MapGet (it1, it2)
        | ArrayShift { base = it1; index = it2; _ }
-       | CopyAllocId { addr = it1; loc = it2 }
+       | AddrAllocId { addr = it1; allocid = it2 }
        | Aligned { t = it1; align = it2 } ->
          if B.supported bt then
            propagate_dual it1 it2

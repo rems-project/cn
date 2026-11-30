@@ -42,7 +42,7 @@ module Make (AD : Domain.T) = struct
       | RecordUpdate ((it1, _), it2)
       | ArrayShift { base = it1; ct = _; index = it2 }
       | Cons (it1, it2)
-      | CopyAllocId { addr = it1; loc = it2 }
+      | AddrAllocId { addr = it1; allocid = it2 }
       | Aligned { t = it1; align = it2 }
       | MapGet (it1, it2)
       | Let ((_, it1), it2) ->

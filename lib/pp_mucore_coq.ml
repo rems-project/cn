@@ -1225,8 +1225,8 @@ and pp_index_term_content = function
     pp_constructor1 "MemberShift" [ pp_index_term t; pp_symbol tag; pp_identifier id ]
   | ArrayShift { base; ct; index } ->
     pp_constructor1 "ArrayShift" [ pp_index_term base; pp_sctype ct; pp_index_term index ]
-  | CopyAllocId { addr; loc } ->
-    pp_constructor1 "CopyAllocId" [ pp_index_term addr; pp_index_term loc ]
+  | AddrAllocId { addr; allocid } ->
+    pp_constructor1 "AddrAllocId" [ pp_index_term addr; pp_index_term allocid ]
   | HasAllocId t -> pp_constructor1 "HasAllocId" [ pp_index_term t ]
   | SizeOf ct -> pp_constructor1 "SizeOf" [ pp_sctype ct ]
   | OffsetOf (tag, member) ->

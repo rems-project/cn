@@ -245,11 +245,11 @@ module Make (AD : Domain.T) = struct
               },
             bt,
             loc )
-      | CopyAllocId { addr; loc = loc_copy } ->
+      | AddrAllocId { addr; allocid = allocid_copy } ->
         IT
-          ( CopyAllocId
+          ( AddrAllocId
               { addr = optimize_concrete_terms env sigma protected addr;
-                loc = optimize_concrete_terms env sigma protected loc_copy
+                allocid = optimize_concrete_terms env sigma protected allocid_copy
               },
             bt,
             loc )
@@ -503,9 +503,8 @@ module Make (AD : Domain.T) = struct
 
   let rec pointer_of (it : T.t) : Sym.t * BT.t =
     match it with
-    | IT (CopyAllocId { loc = ptr; _ }, _, _)
-    | IT (ArrayShift { base = ptr; _ }, _, _)
-    | IT (MemberShift (ptr, _, _), _, _) ->
+    (* | IT (CopyAllocId { loc = ptr; _ }, _, _) *)
+    | IT (ArrayShift { base = ptr; _ }, _, _) | IT (MemberShift (ptr, _, _), _, _) ->
       pointer_of ptr
     | IT (Sym x, bt, _) | IT (Cast (_, IT (Sym x, bt, _)), _, _) -> (x, bt)
     | _ ->
@@ -543,7 +542,7 @@ module Make (AD : Domain.T) = struct
     match it with
     | IT (Sym x, _, _) when Sym.equal x var_sym -> zero
     | IT (Cast (_, IT (Sym x, _, _)), _, _) when Sym.equal x var_sym -> zero
-    | IT (CopyAllocId { loc = ptr; _ }, _, _) -> compute_offset_it var_sym ptr
+    (* | IT (CopyAllocId { loc = ptr; _ }, _, _) -> compute_offset_it var_sym ptr *)
     | IT (MemberShift (base, tag, member), _, _) ->
       let base_offset = compute_offset_it var_sym base in
       let member_offset = Terms.IT (OffsetOf (tag, member), Memory.size_bt, loc) in

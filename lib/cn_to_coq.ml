@@ -273,7 +273,7 @@ let it_to_itp_ir global it b =
     | Terms.NthTuple (_, _) -> CI.ITP_unsupported_pure "Unsupported nth tuple"
     | Terms.Struct (_, _) -> CI.ITP_unsupported_pure "Unsupported struct"
     | Terms.MemberShift _ -> CI.ITP_unsupported_pure "Unsupported member shift"
-    | Terms.CopyAllocId _ -> CI.ITP_unsupported_pure "Unsupported copy alloc id"
+    | Terms.AddrAllocId _ -> CI.ITP_unsupported_pure "Unsupported addr-alloc-id"
     | Terms.HasAllocId _ -> CI.ITP_unsupported_pure "Unsupported has alloc id"
     | Terms.Nil _ -> CI.ITP_unsupported_pure "Unsupported nil"
     | Terms.Cons (_, _) -> CI.ITP_unsupported_pure "Unsupported cons"

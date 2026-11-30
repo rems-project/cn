@@ -200,6 +200,8 @@ let nthTuple_ ~item_bt (n, it) loc = IT (NthTuple (n, it), item_bt, loc)
 (* struct_op *)
 let struct_ (tag, members) loc = IT (Struct (tag, members), BT.Struct tag, loc)
 
+let struct__ tag members loc = struct_ (tag, members) loc
+
 let member_ ~member_bt (it, member) loc = IT (StructMember (it, member), member_bt, loc)
 
 let record_ members loc =
@@ -277,10 +279,12 @@ let arrayShift_ ~base ~index ct loc =
   IT (ArrayShift { base; ct; index }, BT.Loc (), loc)
 
 
-let copyAllocId_ ~addr ~loc:ptr loc =
+let addrAllocId_ ~addr ~allocid loc =
   assert (right_integer_type_for_mode (get_bt addr));
-  IT (CopyAllocId { addr; loc = ptr }, BT.Loc (), loc)
+  IT (AddrAllocId { addr; allocid }, BT.Loc (), loc)
 
+
+let copyAllocId_ ~addr ~loc:ptr loc = addrAllocId_ ~addr ~allocid:(allocId_ ptr loc) loc
 
 let hasAllocId_ ptr loc =
   (* Futzing seems to be necessary because given the current SMT sovler mapping,
@@ -565,3 +569,13 @@ let good_value = value_check `Good
 let representable = value_check `Representable
 
 let good_pointer = value_check_pointer `Good
+
+let combine_prov_constr_ loc ~provs ~combined =
+  let[@warning "-8"] (p :: ps) = provs in
+  let all_eq = and_ (List.map (fun p' -> eq_ (p, p') loc) ps) loc in
+  impl_ (and_ [ isSome_ p loc; all_eq ] loc, eq_ (getOpt_ p loc, combined) loc) loc
+
+(* let combine_prov_constr_tuple_ loc ~provs ~combined = *)
+(*   let item_bt = BT.Option Alloc_id in *)
+(*   let provs = List.init 8 (fun i -> nthTuple_ ~item_bt (i, provs)) in *)
+(*   combine_prov_constr_ loc ~provs ~combined *)

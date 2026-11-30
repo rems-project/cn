@@ -171,7 +171,8 @@ let rec get_var_cands (exp : T.t) (candidate : T.t)
   | ArrayShift { base; ct; index }, ArrayShift { base = base'; ct = ct'; index = index' }
     ->
     map_with_guard_unknown (Sctypes.equal ct ct') [ base; index ] [ base'; index' ]
-  | CopyAllocId { addr = exp1; loc = exp2 }, CopyAllocId { addr = exp1'; loc = exp2' } ->
+  | ( AddrAllocId { addr = exp1; allocid = exp2 },
+      AddrAllocId { addr = exp1'; allocid = exp2' } ) ->
     map_from_IT_lists [ exp1; exp2 ] [ exp1'; exp2' ]
   | HasAllocId exp1, HasAllocId exp1' -> get_var_cands exp1 exp1'
   | SizeOf cty, SizeOf cty' -> map_with_guard_unknown (Sctypes.equal cty cty') [] []
@@ -225,7 +226,7 @@ let rec get_var_cands (exp : T.t) (candidate : T.t)
   | Constructor _, _ -> default
   | MemberShift _, _ -> default
   | ArrayShift _, _ -> default
-  | CopyAllocId _, _ -> default
+  | AddrAllocId _, _ -> default
   | HasAllocId _, _ -> default
   | SizeOf _, _ -> default
   | OffsetOf _, _ -> default

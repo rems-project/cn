@@ -367,8 +367,10 @@ and json_of_term (t : BT.t Terms.term) : json =
     record_variant
       "ArrayShift"
       [ ("base", json_of_it base); ("ct", json_of_sct ct); ("index", json_of_it index) ]
-  | CopyAllocId { addr; loc } ->
-    record_variant "CopyAllocId" [ ("addr", json_of_it addr); ("loc", json_of_it loc) ]
+  | AddrAllocId { addr; allocid } ->
+    record_variant
+      "AddrAllocId"
+      [ ("addr", json_of_it addr); ("allocid", json_of_it allocid) ]
   | HasAllocId x -> newtype_variant "HasAllocId" (json_of_it x)
   | SizeOf ct -> newtype_variant "SizeOf" (json_of_sct ct)
   | OffsetOf (tag, id) -> tuple_variant "OffsetOf" [ json_of_sym tag; json_of_id id ]

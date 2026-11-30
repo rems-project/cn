@@ -1320,7 +1320,7 @@ let rec cn_to_ail_expr_aux
           (mk_expr (AilEident (Sym.fresh "cn_array_shift")), [ e1; sizeof_expr; e2 ]))
     in
     dest d ~spec_mode (b1 @ b2, s1 @ s2, mk_expr ail_expr_)
-  | CopyAllocId _ -> failwith (__LOC__ ^ ": TODO CopyAllocId")
+  | AddrAllocId _ -> failwith (__LOC__ ^ ": TODO AddrAllocId")
   | HasAllocId _ -> failwith (__LOC__ ^ ": TODO HasAllocId")
   | Nil _bt -> failwith (__LOC__ ^ ": TODO Nil")
   | Cons (_x, _xs) -> failwith (__LOC__ ^ ": TODO Cons")

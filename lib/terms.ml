@@ -99,9 +99,9 @@ type 'bt term =
         ct : Sctypes.t;
         index : 'bt annot
       }
-  | CopyAllocId of
+  | AddrAllocId of
       { addr : 'bt annot;
-        loc : 'bt annot
+        allocid : 'bt annot
       }
   | HasAllocId of 'bt annot
   | SizeOf of Sctypes.t
@@ -323,7 +323,8 @@ let pp
       wrap_after 14 (ampersand ^^ aux 15 t ^^ (!^"-" ^^ rangle ()) ^^ Id.pp member)
     | ArrayShift { base; ct = _ct; index } ->
       wrap_after 14 (ampersand ^^ aux 15 base ^^ brackets (aux 0 index))
-    | CopyAllocId { addr; loc } -> c_app !^"copy_alloc_id" [ aux 0 addr; aux 0 loc ]
+    | AddrAllocId { addr; allocid } ->
+      c_app !^"addr_alloc_id" [ aux 0 addr; aux 0 allocid ]
     | HasAllocId loc -> c_app !^"has_alloc_id" [ aux 0 loc ]
     | SizeOf t -> c_app !^"sizeof" [ Sctypes.pp t ]
     | OffsetOf (tag, member) -> c_app !^"offsetof" [ Sym.pp tag; Id.pp member ]
@@ -451,7 +452,8 @@ let rec dtree (IT (it_, bt, loc)) =
       Dnode (pp_ctor "MemberShift", [ dtree t; Dleaf (Sym.pp tag); Dleaf (Id.pp id) ])
     | ArrayShift { base; ct = ty; index = t } ->
       Dnode (pp_ctor "ArrayShift", [ Dleaf (Sctypes.pp ty); dtree base; dtree t ])
-    | CopyAllocId { addr; loc } -> Dnode (pp_ctor "CopyAllocId", [ dtree addr; dtree loc ])
+    | AddrAllocId { addr; allocid } ->
+      Dnode (pp_ctor "AddrAllocId", [ dtree addr; dtree allocid ])
     | HasAllocId loc -> Dnode (pp_ctor "HasAllocId", [ dtree loc ])
     | Representable (ty, t) ->
       Dnode (pp_ctor "Representable", [ Dleaf (Sctypes.pp ty); dtree t ])
@@ -526,7 +528,7 @@ let rec free_vars_bts bt_equals (it : 'a annot) : 'bt Sym.Map.t =
   | Cast (_cbt, t) -> free_vars_bts bt_equals t
   | MemberShift (t, _tag, _id) -> free_vars_bts bt_equals t
   | ArrayShift { base; ct = _; index } -> free_vars_bts_list bt_equals [ base; index ]
-  | CopyAllocId { addr; loc } -> free_vars_bts_list bt_equals [ addr; loc ]
+  | AddrAllocId { addr; allocid } -> free_vars_bts_list bt_equals [ addr; allocid ]
   | HasAllocId loc -> free_vars_bts_list bt_equals [ loc ]
   | SizeOf _t -> Sym.Map.empty
   | OffsetOf (_tag, _member) -> Sym.Map.empty
@@ -663,8 +665,9 @@ let rec subst
     IT (MemberShift (subst bteq su t, tag, member), bt, loc)
   | ArrayShift { base; ct; index } ->
     IT (ArrayShift { base = subst bteq su base; ct; index = subst bteq su index }, bt, loc)
-  | CopyAllocId { addr; loc = ptr } ->
-    IT (CopyAllocId { addr = subst bteq su addr; loc = subst bteq su ptr }, bt, loc)
+  | AddrAllocId { addr; allocid } ->
+    IT
+      (AddrAllocId { addr = subst bteq su addr; allocid = subst bteq su allocid }, bt, loc)
   | HasAllocId ptr -> IT (HasAllocId (subst bteq su ptr), bt, loc)
   | SizeOf t -> IT (SizeOf t, bt, loc)
   | OffsetOf (tag, member) -> IT (OffsetOf (tag, member), bt, loc)
@@ -759,7 +762,7 @@ let rec fold_ f binders acc = function
   | Cast (_cbt, t) -> fold f binders acc t
   | MemberShift (t, _tag, _id) -> fold f binders acc t
   | ArrayShift { base; ct = _; index } -> fold_list f binders acc [ base; index ]
-  | CopyAllocId { addr; loc } -> fold_list f binders acc [ addr; loc ]
+  | AddrAllocId { addr; allocid } -> fold_list f binders acc [ addr; allocid ]
   | HasAllocId loc -> fold_list f binders acc [ loc ]
   | SizeOf _ct -> acc
   | OffsetOf (_tag, _member) -> acc
@@ -849,7 +852,8 @@ let rec map_term_pre (f : 'bt annot -> 'bt annot) (it : 'bt annot) : 'bt annot =
     | MemberShift (it', tag, member) -> MemberShift (loop it', tag, member)
     | ArrayShift { base; ct; index } ->
       ArrayShift { base = loop base; ct; index = loop index }
-    | CopyAllocId { addr; loc } -> CopyAllocId { addr = loop addr; loc = loop loc }
+    | AddrAllocId { addr; allocid } ->
+      AddrAllocId { addr = loop addr; allocid = loop allocid }
     | Cons (it_head, it_tail) -> Cons (loop it_head, loop it_tail)
     | Head it' -> Head (loop it')
     | Tail it' -> Tail (loop it')
@@ -898,7 +902,8 @@ let rec map_term_post (f : 'bt annot -> 'bt annot) (it : 'bt annot) : 'bt annot 
     | MemberShift (it', tag, member) -> MemberShift (loop it', tag, member)
     | ArrayShift { base; ct; index } ->
       ArrayShift { base = loop base; ct; index = loop index }
-    | CopyAllocId { addr; loc } -> CopyAllocId { addr = loop addr; loc = loop loc }
+    | AddrAllocId { addr; allocid } ->
+      AddrAllocId { addr = loop addr; allocid = loop allocid }
     | HasAllocId it' -> HasAllocId (loop it')
     | Cons (it_head, it_tail) -> Cons (loop it_head, loop it_tail)
     | Head it' -> Head (loop it')
@@ -1074,7 +1079,7 @@ module Normal = struct
       | Constructor (_, ms) -> aux_list (List.map snd ms)
       | MemberShift (t, _, _) -> aux t
       | ArrayShift { base; ct = _; index } -> aux_list [ base; index ]
-      | CopyAllocId { addr; loc } -> aux_list [ addr; loc ]
+      | AddrAllocId { addr; allocid } -> aux_list [ addr; allocid ]
       | HasAllocId t -> aux t
       | SizeOf _ -> true
       | OffsetOf _ -> true

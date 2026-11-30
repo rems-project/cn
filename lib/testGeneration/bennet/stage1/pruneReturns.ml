@@ -79,8 +79,8 @@ module Make (AD : Domain.T) = struct
     | MemberShift (t, _, _) -> analyze_it_usage sym t
     | ArrayShift { base; index; _ } ->
       merge_analysis (analyze_it_usage sym base) (analyze_it_usage sym index)
-    | CopyAllocId { addr; loc } ->
-      merge_analysis (analyze_it_usage sym addr) (analyze_it_usage sym loc)
+    | AddrAllocId { addr; allocid } ->
+      merge_analysis (analyze_it_usage sym addr) (analyze_it_usage sym allocid)
     | HasAllocId t -> analyze_it_usage sym t
     | SizeOf _ | OffsetOf _ -> empty_analysis
     | Nil _ -> empty_analysis

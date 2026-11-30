@@ -1,6 +1,7 @@
 module SBT = BaseTypes.Surface
 module BT = BaseTypes
 module MT = MakeTerm
+module T = Terms
 
 type builtin_fn_def = string * Sym.t * Definition.Function.t
 
@@ -58,6 +59,12 @@ let definition name args body =
     Sym.fresh name,
     Definition.Function.
       { loc; emit_coq = false; args; body = Def body; return_bt = Terms.get_bt body } )
+
+
+let uf_function name args return_bt =
+  ( name,
+    Sym.fresh name,
+    Definition.Function.{ loc; emit_coq = false; args; body = Uninterp; return_bt } )
 
 
 let mk_builtin_arg0 name = definition name []
@@ -148,6 +155,22 @@ let addr_eq_def : builtin_fn_def =
   definition "addr_eq" [ left; right ] body
 
 
+let ((_, combine_prov_s, _) as combine_prov_def) =
+  let arg_bt = BT.Tuple (List.init 8 (fun _ -> BT.Option Alloc_id)) in
+  uf_function "combine_prov_uf" [ (Sym.fresh "ps", arg_bt) ] Alloc_id
+
+
+let ((_, combine_prov_constr_s, _) as combine_prov_constr_def) =
+  let oprov_bt = BT.Option Alloc_id in
+  let provs_bt = BT.Tuple (List.init 8 (fun _ -> oprov_bt)) in
+  let provs_s, provs = MT.fresh_named provs_bt "provs" loc in
+  let comb_s, comb = MT.fresh_named BT.Alloc_id "combined" loc in
+  let args = [ (provs_s, T.get_bt provs); (comb_s, T.get_bt comb) ] in
+  let provs_list = List.init 8 (fun i -> MT.nthTuple_ ~item_bt:oprov_bt (i, provs) loc) in
+  let body = MT.combine_prov_constr_ loc ~provs:provs_list ~combined:comb in
+  definition "combine_prov_constr" args body
+
+
 (* The remaining functions in this file, from here until array_to_list_def cannot yet be translated to
    LogicalFunction.definition types because they implicitly require basetype polymorphism.
    For example, the `mod` function allows inputs of any sign and size, but such a function cannot be defined
@@ -224,7 +247,8 @@ let builtin_funs
 
 
 let builtin_fun_defs =
-  max_min_bits @ [ not_def; is_null_def; ptr_eq_def; prov_eq_def; addr_eq_def ]
+  max_min_bits
+  @ [ not_def; is_null_def; ptr_eq_def; prov_eq_def; addr_eq_def; combine_prov_def; combine_prov_constr_def ]
 
 
 let apply_builtin_funs fsym args loc =

@@ -336,8 +336,6 @@ module CN_Pointer = struct
 
   let ptr_shift_name = "ptr_shift"
 
-  let copy_alloc_id_name = "copy_alloc_id"
-
   (* TODO: this should probably be renamed to something like raw_addr_to_ptr_name *)
   let addr_to_ptr_name = "addr_to_ptr"
 
@@ -373,13 +371,6 @@ module CN_Pointer = struct
                   SMT.num_add addr (SMT.atom "offset")));
         (* TODO: these do not behave the same unless the typing rules have bounds checks *)
         SMT.define_fun
-          copy_alloc_id_name
-          [ ("p", t); ("new_addr", addr_type ()) ]
-          t
-          (con_aia
-             ~alloc_id:(SMT.app_ alloc_id_name [ SMT.atom "p" ])
-             ~addr:(SMT.atom "new_addr"));
-        SMT.define_fun
           addr_to_ptr_name
           [ ("bits", addr_type ()); ("alloc_id", CN_AllocId.t ()) ]
           t
@@ -400,7 +391,7 @@ module CN_Pointer = struct
 
   let ptr_shift ~ptr ~offset = SMT.app_ ptr_shift_name [ ptr; offset ]
 
-  let copy_alloc_id ~ptr ~addr = SMT.app_ copy_alloc_id_name [ ptr; addr ]
+  let addr_alloc_id ~addr ~allocid = con_aia ~addr ~alloc_id:allocid
 
   let alloc_id_of ~ptr = SMT.app_ alloc_id_name [ ptr ]
 
@@ -963,8 +954,10 @@ let rec translate_term s iterm =
       ~offset:
         (let el_size = int_lit_ (Memory.size_of_ctype ct) Memory.uintptr_bt loc in
          translate_term s (mul_ (el_size, index) loc))
-  | CopyAllocId { addr; loc } ->
-    CN_Pointer.copy_alloc_id ~ptr:(translate_term s loc) ~addr:(translate_term s addr)
+  | AddrAllocId { addr; allocid } ->
+    CN_Pointer.addr_alloc_id
+      ~allocid:(translate_term s allocid)
+      ~addr:(translate_term s addr)
   | HasAllocId loc -> SMT.is_con CN_Pointer.alloc_id_addr_name (translate_term s loc)
   (* Lists *)
   | Nil bt -> CN_List.nil (translate_base_type bt)
@@ -1190,9 +1183,21 @@ module CN_Functions = struct
 
   let declare_function_group s group = List.iter (declare_or_define_function s) group
 
+  let add_combine_prov_constraint s =
+    let here = Locations.other __LOC__ in
+    let (_,combine_prov_s,combine_prov_def) = Builtins.combine_prov_def in
+    let (_,combine_prov_constr_s,_) = Builtins.combine_prov_constr_def in
+    let[@warning "-8"] [(provs_s, provs_bt)] = combine_prov_def.args in
+    let provs = sym_ (provs_s, provs_bt, here) in
+    let combined = apply_ combine_prov_s [provs] combine_prov_def.return_bt here in
+    let constr = translate_term s (apply_ combine_prov_constr_s [provs; combined] BT.Bool here) in
+    let q = (SMT.atom (CN_Names.fn_name provs_s), translate_base_type provs_bt) in
+    ack_command s (SMT.assume (SMT.forall [q] constr))
+
   let declare s =
     declare_arith_uf_functions s;
-    List.iter (declare_function_group s) (Option.get s.globals.logical_function_order)
+    List.iter (declare_function_group s) (Option.get s.globals.logical_function_order);
+    add_combine_prov_constraint s
 end
 
 (** Declare various types always available to the solver. *)
