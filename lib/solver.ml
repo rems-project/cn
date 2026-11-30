@@ -1196,11 +1196,10 @@ module CN_Functions = struct
   (*   let q = (SMT.atom (CN_Names.fn_name provs_s), translate_base_type provs_bt) in *)
   (*   ack_command s (SMT.assume (SMT.forall [ q ] constr)) *)
 
-
   let declare s =
     declare_arith_uf_functions s;
     List.iter (declare_function_group s) (Option.get s.globals.logical_function_order)
-    (* add_combine_prov_constraint s *)
+  (* add_combine_prov_constraint s *)
 end
 
 (** Declare various types always available to the solver. *)

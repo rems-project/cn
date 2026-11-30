@@ -1584,8 +1584,12 @@ let from_bytes_v loc (g : Global.t) =
   let rec aux bs = function
     | Sctypes.Void | Function _ | Array (_, None) -> assert false
     | Array (ct, Some n) ->
-      let results, lcs = List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct)) in
-      let value = make_array_ ~index_bt:WT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc in
+      let results, lcs =
+        List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
+      in
+      let value =
+        make_array_ ~index_bt:WT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc
+      in
       (value, List.concat lcs)
     | Byte -> (hd bs, [])
     | Union _tag -> (tuple_ bs loc, [])
@@ -1603,8 +1607,10 @@ let from_bytes_v loc (g : Global.t) =
       let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
       let byte_provs = tuple_ (map get_prov bs) loc in
       let allocid = apply_ Builtins.combine_prov_s [ byte_provs ] Alloc_id loc in
-      let lc = apply_ Builtins.combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc in
-      (MT.addrAllocId_ ~addr ~allocid loc, [lc])
+      let lc =
+        apply_ Builtins.combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc
+      in
+      (MT.addrAllocId_ ~addr ~allocid loc, [ lc ])
   in
   aux
 
