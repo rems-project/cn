@@ -1123,11 +1123,7 @@ module WT = struct
       fail (illtyped_index_term loc it (T.get_bt it) ~expected ~reason))
 end
 
-let default_quantifier_bt =
-  if !cnBV then
-    BT.Bits (Unsigned, 64)
-  else
-    Integer
+let default_quantifier_bt = BT.default_quantifier_bt
 
 
 (* Throws a warning when the given index term is not of type

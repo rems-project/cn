@@ -54,16 +54,16 @@ let var_binop op ty ~left:(sym1, bt1) ~right:(sym2, bt2) =
   MT.binop op (MT.sym_ (sym1, bt1, loc), MT.sym_ (sym2, bt2, loc)) loc ty
 
 
-let definition name args body =
+let definition name ?sym args body =
   ( name,
-    Sym.fresh name,
+    (match sym with Some s -> s | None -> Sym.fresh name),
     Definition.Function.
       { loc; emit_coq = false; args; body = Def body; return_bt = Terms.get_bt body } )
 
 
-let uf_function name args return_bt =
+let uf_function name ?sym args return_bt =
   ( name,
-    Sym.fresh name,
+    (match sym with Some s -> s | None -> Sym.fresh name),
     Definition.Function.{ loc; emit_coq = false; args; body = Uninterp; return_bt } )
 
 
@@ -157,7 +157,7 @@ let addr_eq_def : builtin_fn_def =
 
 let ((_, combine_prov_s, _) as combine_prov_def) =
   let arg_bt = BT.Tuple (List.init 8 (fun _ -> BT.Option Alloc_id)) in
-  uf_function "combine_prov_uf" [ (Sym.fresh "ps", arg_bt) ] Alloc_id
+  uf_function MT.combine_prov_name ~sym:MT.combine_prov_s [ (Sym.fresh "ps", arg_bt) ] Alloc_id
 
 
 let ((_, combine_prov_constr_s, _) as combine_prov_constr_def) =
@@ -168,7 +168,7 @@ let ((_, combine_prov_constr_s, _) as combine_prov_constr_def) =
   let args = [ (provs_s, T.get_bt provs); (comb_s, T.get_bt comb) ] in
   let provs_list = List.init 8 (fun i -> MT.nthTuple_ ~item_bt:oprov_bt (i, provs) loc) in
   let body = MT.combine_prov_constr_ loc ~provs:provs_list ~combined:comb in
-  definition "combine_prov_constr" args body
+  definition MT.combine_prov_constr_name ~sym:MT.combine_prov_constr_s args body
 
 
 (* The remaining functions in this file, from here until array_to_list_def cannot yet be translated to
