@@ -614,6 +614,7 @@ void cn_get_or_put_ownership(enum spec_mode spec_mode,
 void c_add_to_ghost_state(
     const volatile void* ptr_to_local, size_t size, signed long stack_depth);
 void c_remove_from_ghost_state(const volatile void* ptr_to_local, size_t size);
+void* c_mark_wildcard_in_ghost_state(const volatile void* ptr, size_t size);
 enum region_owned c_ownership_check(char* access_kind,
     const volatile void* generic_c_ptr,
     int size,
@@ -657,6 +658,11 @@ static inline void cn_postfix(const volatile void* ptr, size_t size) {
     }                                                                                    \
     *__cn_tmp;                                                                           \
   })
+
+// wildcard-register compound literals -- amounts to not checking their accesses -- and return the compound literal
+#define CN_COMPOUND_LITERAL(...)                                                         \
+  (*(typeof(__VA_ARGS__)*)c_mark_wildcard_in_ghost_state(                                \
+      &(__VA_ARGS__), sizeof(__VA_ARGS__)))
 
 #define CN_STORE_OP(LV, op, X)                                                           \
   ({                                                                                     \
