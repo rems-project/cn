@@ -45,6 +45,24 @@ type 'a memory_access =
         op : [ `Incr | `Decr ];
         lvalue : 'a CF.AilSyntax.expression
       }
+  | CompoundLiteral of { loc : Cerb_location.t }
+
+(* The compound literal that an lvalue is, or is a member or an element of *)
+let rec compound_literal_of (A.AnnotatedExpression (_, _, loc, e)) =
+  match e with
+  | A.AilEcompound _ -> Some loc
+  | AilEmemberof (e, _) -> compound_literal_of e
+  | AilEunary
+      (Indirection, A.AnnotatedExpression (_, _, _, AilEbinary (e1, Arithmetic Add, e2)))
+    ->
+    (* a[i] and i[a] both desugar to *(a + i) (C11 6.5.2.1p2), hence the two cases below *)
+    (match (e1, e2) with
+     | A.AnnotatedExpression (_, _, _, AilEarray_decay a), _
+     | _, A.AnnotatedExpression (_, _, _, AilEarray_decay a) ->
+       compound_literal_of a
+     | _ -> None)
+  | _ -> None
+
 
 let collect_memory_accesses (_, sigm) =
   let open CF.AilSyntax in
@@ -70,6 +88,12 @@ let collect_memory_accesses (_, sigm) =
          | _ -> f_stmt s !env_cell)
       ss
   in
+  let indexed_compound_literal = function
+    | AnnotatedExpression (_, _, _, AilEarray_decay a)
+      when Option.is_some (compound_literal_of a) ->
+      Some a
+    | _ -> None
+  in
   let rec aux_expr (AnnotatedExpression (_, _, loc, expr_)) env =
     match expr_ with
     | AilErvalue lvalue ->
@@ -89,6 +113,20 @@ let collect_memory_accesses (_, sigm) =
     | AilEunary (PostfixDecr, lvalue) ->
       acc := (Postfix { loc; op = `Decr; lvalue }, env) :: !acc;
       aux_expr lvalue env
+    (* A pointer to a compound literal, or into it, can be accessed anywhere *)
+    | AilEunary (Address, e) | AilEarray_decay e ->
+      (match compound_literal_of e with
+       | Some loc -> acc := (CompoundLiteral { loc }, env) :: !acc
+       | None -> ());
+      aux_expr e env
+    (* except when the literal is indexed directly, e.g. (int[]){ 1, 2 }[i] *)
+    | AilEunary
+        (Indirection, AnnotatedExpression (_, _, _, AilEbinary (e1, Arithmetic Add, e2)))
+      when Option.is_some (indexed_compound_literal e1)
+           || Option.is_some (indexed_compound_literal e2) ->
+      let skip_decay e = Option.value (indexed_compound_literal e) ~default:e in
+      aux_expr (skip_decay e1) env;
+      aux_expr (skip_decay e2) env
     | AilEunion (_, _, None)
     | AilEoffsetof _ | AilEbuiltin _ | AilEstr _ | AilEconst _ | AilEident _
     (* TODO(vla): if the type is a VLA, the size expression is evaluated *)
@@ -111,7 +149,6 @@ let collect_memory_accesses (_, sigm) =
     | AilEva_end e
     | AilEprint_type e
     | AilEbmc_assume e
-    | AilEarray_decay e
     | AilEfunction_decay e
     | AilEatomic e ->
       aux_expr e env
@@ -190,29 +227,13 @@ let memory_accesses_injections ail_prog =
     | CF.GenTypes.GenLValueType (_, _, is_register) -> is_register
     | _ -> false
   in
-  let rec accesses_compound_literal (A.AnnotatedExpression (_, _, _, e)) =
-    match e with
-    | A.AilEcompound _ -> true
-    | AilEmemberof (e, _) -> accesses_compound_literal e
-    | AilEunary
-        (Indirection, A.AnnotatedExpression (_, _, _, AilEbinary (e1, Arithmetic Add, e2)))
-      ->
-      (* Check array being indexed into for compound-literal-ness.
-      Index itself is checked separately -- distinct access, checked via AilEcompound match case.
-      a[i] and i[a] both desugar to *(a + i) (C11 6.5.2.1p2), hence the two cases below *)
-      (match (e1, e2) with
-       | A.AnnotatedExpression (_, _, _, AilEarray_decay a), _
-       | _, A.AnnotatedExpression (_, _, _, AilEarray_decay a) ->
-         accesses_compound_literal a
-       | _ -> false)
-    | _ -> false
-  in
   let should_not_instrument = function
     | Load { lvalue; _ }
     | Store { lvalue; _ }
     | StoreOp { lvalue; _ }
     | Postfix { lvalue; _ } ->
-      is_register lvalue || accesses_compound_literal lvalue
+      is_register lvalue || Option.is_some (compound_literal_of lvalue)
+    | CompoundLiteral _ -> false
   in
   List.iter
     (* HK: Currently, `env` is ignored. It will be used in future patches. *)
@@ -274,7 +295,10 @@ let memory_accesses_injections ail_prog =
            acc
            := (region (b, pos1) NoCursor, [ "CN_POSTFIX(" ])
               :: (region (pos2, e) NoCursor, [ ", " ^ op_str ^ ")" ])
-              :: !acc))
+              :: !acc
+         | CompoundLiteral { loc } ->
+           let b, e = pos_bbox loc in
+           acc := (point b, [ "CN_COMPOUND_LITERAL(" ]) :: (point e, [ ")" ]) :: !acc))
     xs;
   !acc
 
