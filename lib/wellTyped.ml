@@ -913,10 +913,10 @@ module WT = struct
             return index
         in
         return (IT (ArrayShift { base; ct; index }, BT.Loc (), loc))
-      | CopyAllocId { addr; loc = ptr } ->
+      | AddrAllocId { addr; allocid } ->
         let@ addr = check loc Memory.uintptr_bt addr in
-        let@ ptr = check loc (Loc ()) ptr in
-        return (IT (CopyAllocId { addr; loc = ptr }, BT.Loc (), loc))
+        let@ allocid = check loc Alloc_id allocid in
+        return (IT (AddrAllocId { addr; allocid }, BT.Loc (), loc))
       | HasAllocId ptr ->
         let@ ptr = check loc (Loc ()) ptr in
         return (IT (HasAllocId ptr, BT.Bool, loc))

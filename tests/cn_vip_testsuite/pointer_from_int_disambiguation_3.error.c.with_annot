@@ -9,7 +9,22 @@ tests/cn_vip_testsuite/pointer_from_int_disambiguation_3.error.c:19:17: warning:
   /*CN_VIP*//*@ focus RW<byte>, 0,1,2,3,4,5,6,7; @*/
                 ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
 [1/1]: main -- fail
-tests/cn_vip_testsuite/pointer_from_int_disambiguation_3.error.c:32:7: error: `&copy_alloc_id((integer)&&x[1], value)[0 - 1]` out of bounds
+tests/cn_vip_testsuite/pointer_from_int_disambiguation_3.error.c:32:7: error: `&addr_alloc_id((integer)&&x[1]
+  , (alloc_id)addr_alloc_id(((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[0]) << 0)
+      + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[1]) << 8) + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[2]) << 16)
+      + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[3]) << 24) + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[4]) << 32)
+      + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[5]) << 40) + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[6]) << 48)
+      + ((integer)get_opt(apply_byte_array_bits_eq_80_SrcR[7]) << 56)
+      , combine_prov_uf({
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[0]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[1]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[2]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[3]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[4]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[5]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[6]);
+          (cn_option<alloc_id>)get_opt(apply_byte_array_bits_eq_80_SrcR[7])
+        })))[0 - 1]` out of bounds
     r=r-1;  // CN VIP UB if  ANNOT
       ~^~ 
 (UB missing short message): UB_CERB004_unspecified__pointer_add

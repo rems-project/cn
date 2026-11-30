@@ -18,6 +18,7 @@ open Pp
 module Mu = Mucore
 module LC = LogicalConstraints
 open Typing
+open List
 
 open Effectful.Make (Typing)
 
@@ -1545,6 +1546,7 @@ let rec cn_prog_sub_let f = function
   | Pure (loc, x) -> return (loc, x)
 
 
+(* FIXME this hard codes big endianness but this should be switchable *)
 let combine_bytes loc ~wrap ity bytes =
   let bt = Memory.bt_of_sct (Integer ity) in
   let shifted =
@@ -1574,137 +1576,70 @@ let check_all_bytes_specified loc bytes =
   | `True -> return ()
 
 
-let rec from_bytes_constraints global ~(value : T.t) ~(bytes : T.t list) (ct : Sctypes.t)
-  : T.t
-  =
-  (* FIXME this hard codes big endianness but this should be switchable *)
-  let here = Locations.other __LOC__ in
-  match ct with
-  | Sctypes.Void | Array (_, None) | Function _ -> assert false
-  | Array (ict, Some n) ->
-    let per_item = List.length bytes / n in
-    let size = Memory.size_of_ctype ict in
-    and_
-      (List.init n (fun i ->
-         let bytes = List.take size (List.drop (per_item * i) bytes) in
-         let index = num_lit_ (Z.of_int i) WT.default_quantifier_bt here in
-         let value = map_get_ value index here in
-         from_bytes_constraints global ~value ~bytes ict))
-      here
-  | Byte -> eq_ (value, List.hd bytes) here
-  | Union _tag -> eq_ (value, tuple_ bytes here) here
-  | Struct tag ->
-    let open Memory in
-    let layout, _fam = Sym.Map.find tag global.Global.struct_decls in
-    and_
-      (List.filter_map
-         (fun (piece : struct_piece) ->
-            Option.map
-              (fun (member, mct) ->
-                 let member_bt = Memory.bt_of_sct mct in
-                 let bytes = List.take piece.size (List.drop piece.offset bytes) in
-                 let value = member_ ~member_bt (value, member) here in
-                 from_bytes_constraints global ~value ~bytes mct)
-              piece.member_or_padding)
-         layout)
-      here
-  | Integer ity ->
-    let rhs = combine_bytes here ~wrap:true ity bytes in
-    eq_ (value, rhs) here
-  | Pointer _ ->
-    let value_prov = cast_ BT.Alloc_id value here in
-    let value_addr = cast_ Memory.uintptr_bt value here in
-    let rhs = combine_bytes here ~wrap:false (Unsigned Intptr_t) bytes in
-    let bytes_prov =
-      List.map (fun b -> cast_ (BT.Option Alloc_id) (getOpt_ b here) here) bytes
-    in
-    (* if two byte provenances are not CN_None, they should be equal *)
-    let bytes_prov_eq =
-      let pairwise prov1 prov2 =
-        or_
-          [ isNone_ prov1 here;
-            isNone_ prov2 here;
-            eq_ (getOpt_ prov1 here, getOpt_ prov2 here) here
-          ]
-          here
+let extr from ct bytes = take (Memory.size_of_ctype ct) (drop from bytes)
+
+(* Returns the value obtained by interpreting the bytes at the C-type. *)
+let from_bytes_v loc (g : Global.t) =
+  let open Memory in
+  let rec aux bs = function
+    | Sctypes.Void | Function _ | Array (_, None) -> assert false
+    | Array (ct, Some n) ->
+      let results, lcs =
+        List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
       in
-      let rec aux = function [] -> [] | p :: ps -> List.map (pairwise p) ps @ aux ps in
-      and_ (aux bytes_prov) here
-    in
-    let combined_prov_sym, combined_prov =
-      MT.fresh_named (BT.Option Alloc_id) "combined_prov" here
-    in
-    (* evaluate to the first non-CN_None provenance... *)
-    let first_some_prov =
-      List.fold_right
-        (fun rest prov -> ite_ (isSome_ prov here, prov, rest) here)
-        bytes_prov
-        (none_ Alloc_id here)
-    in
-    (* this constraint implements the combine_provenance function *)
-    let prov_constr =
-      let_
-        ( (combined_prov_sym, first_some_prov),
-          impl_
-            ( and2_ (bytes_prov_eq, isSome_ combined_prov here) here,
-              eq_ (value_prov, getOpt_ combined_prov here) here )
-            here )
-        here
-    in
-    and_ [ prov_constr; eq_ (value_addr, rhs) here ] here
+      let value =
+        make_array_ ~index_bt:WT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc
+      in
+      (value, List.concat lcs)
+    | Byte -> (hd bs, [])
+    | Union _tag -> (tuple_ bs loc, [])
+    | Struct tag ->
+      let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
+      let results =
+        map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems
+      in
+      let mvs = List.map (fun (m, (mv, _lc)) -> (m, mv)) results in
+      let lcs = List.concat_map (fun (_m, (_mv, lc)) -> lc) results in
+      (struct__ tag mvs loc, lcs)
+    | Integer ity -> (combine_bytes loc ~wrap:true ity bs, [])
+    | Pointer _ ->
+      let addr = combine_bytes loc ~wrap:false (Unsigned Intptr_t) bs in
+      let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
+      let byte_provs = tuple_ (map get_prov bs) loc in
+      let allocid = apply_ Builtins.combine_prov_s [ byte_provs ] Alloc_id loc in
+      let lc =
+        apply_ Builtins.combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc
+      in
+      (MT.addrAllocId_ ~addr ~allocid loc, [ lc ])
+  in
+  aux
 
 
-let rec to_bytes_constraints global ~(value : T.t) ~(bytes : T.t list) (ct : Sctypes.t)
-  : T.t
-  =
-  (* FIXME this hard codes big endianness but this should be switchable *)
-  let here = Locations.other __LOC__ in
-  let all_some = and_ (List.map (fun byte -> isSome_ byte here) bytes) here in
-  let all_good = and_ (List.map (fun byte -> good_ (Byte, byte) here) bytes) here in
-  match ct with
-  | Sctypes.Void | Array (_, None) | Function _ -> assert false
-  | Byte -> eq_ (value, List.hd bytes) here
-  | Union _tag -> eq_ (value, tuple_ bytes here) here
-  | Array (ict, Some n) ->
-    let per_item = Memory.size_of_ctype ct / n in
-    let size = Memory.size_of_ctype ict in
-    and_
-      (List.init n (fun i ->
-         let index = num_lit_ (Z.of_int i) WT.default_quantifier_bt here in
-         let value = map_get_ value index here in
-         let bytes = List.take size (List.drop (i * per_item) bytes) in
-         to_bytes_constraints global ~value ~bytes ict))
-      here
-  | Struct tag ->
-    let open Memory in
-    let pieces, _fam = Sym.Map.find tag global.Global.struct_decls in
-    and_
-      (List.filter_map
-         (fun (piece : struct_piece) ->
-            Option.map
-              (fun (member, mct) ->
-                 let size = Memory.size_of_ctype mct in
-                 let member_bt = Memory.bt_of_sct mct in
-                 let value = member_ ~member_bt (value, member) here in
-                 let bytes = List.take size (List.drop piece.offset bytes) in
-                 to_bytes_constraints global ~value ~bytes mct)
-              piece.member_or_padding)
-         pieces)
-      here
-  | Integer ity ->
-    let rhs = combine_bytes here ~wrap:true ity bytes in
-    and_ [ all_some; all_good; eq_ (value, rhs) here ] here
-  | Pointer _ ->
-    let rhs = combine_bytes here ~wrap:false (Unsigned Intptr_t) bytes in
-    let value_prov = cast_ BT.Alloc_id value here in
-    let value_addr = cast_ Memory.uintptr_bt value here in
-    let bytes_prov =
-      List.map (fun byte -> cast_ (BT.Option Alloc_id) (getOpt_ byte here) here) bytes
-    in
-    let bytes_prov_eq =
-      and_ (List.map (fun bp -> eq_ (bp, some_ value_prov here) here) bytes_prov) here
-    in
-    and_ [ all_some; all_good; bytes_prov_eq; eq_ (value_addr, rhs) here ] here
+(* Returns the byte footprint that must be initialised for interpreting
+   the bytes at the C-type. *)
+let from_bytes_read_fp (g : Global.t) =
+  let open Memory in
+  let rec aux bs = function
+    | Sctypes.Void | Function _ | Array (_, None) -> assert false
+    | Array (ct, Some n) ->
+      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
+    | Struct tag ->
+      let mems, _fam = struct_members' (Sym.Map.find tag g.Global.struct_decls) in
+      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
+    | Byte -> []
+    | Union _ -> []
+    | Integer _ -> bs
+    | Pointer _ -> bs
+  in
+  aux
+
+
+let from_bytes_fp_init loc g bs ct =
+  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
+
+
+let from_bytes_fp_good loc g bs ct =
+  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
 
 
 let rec check_expr
@@ -2387,7 +2322,11 @@ let rec check_expr
                 return b
               in
               let@ bytes = ListM.mapiM do_byte (bytes_list pred.pointer ct Init loc) in
-              add_c loc (LC.T (to_bytes_constraints global ~value ~bytes ct)))
+              let@ () = add_c loc (LC.T (from_bytes_fp_init loc global bytes ct)) in
+              let@ () = add_c loc (LC.T (from_bytes_fp_good loc global bytes ct)) in
+              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
+              add_c loc (LC.T (eq_ (fb_value, value) loc)))
          | From ->
            let get_byte re =
              let@ _, O o =
@@ -2396,15 +2335,15 @@ let rec check_expr
              return o
            in
            let@ bytes = ListM.mapM get_byte (bytes_list pred.pointer ct init loc) in
-           let value_bt = Memory.bt_of_sct ct in
            (match init with
-            | Uninit -> add_r loc (P pred, O (default_ value_bt here))
+            | Uninit -> add_r loc (P pred, O (default_ (Memory.bt_of_sct ct) here))
             | Init ->
-              let value_sym, value = MT.fresh_named value_bt "value" here in
-              let@ () = add_a value_sym value_bt (loc, lazy (Sym.pp value_sym)) in
-              let@ () = add_r loc (P pred, O value) in
-              let@ () = check_all_bytes_specified loc bytes in
-              add_c loc (LC.T (from_bytes_constraints global ~value ~bytes ct))))
+              let@ () =
+                check_all_bytes_specified loc (from_bytes_read_fp global bytes ct)
+              in
+              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
+              add_r loc (P pred, O fb_value)))
       | Have _lc ->
         fail (fun _ ->
           { loc;

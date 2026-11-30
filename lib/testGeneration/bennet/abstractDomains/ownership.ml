@@ -195,9 +195,9 @@ module Inner = struct
     let rec pointer_and_offset (it : T.t) : ((Sym.t * BaseTypes.t) * int) option =
       let open Option in
       match it with
-      | IT (CopyAllocId { loc = ptr; _ }, _, _) ->
-        let@ p, offset = pointer_and_offset ptr in
-        return (p, offset)
+      (* | IT (AddrAllocId { addr; _ }, _, _) -> *)
+      (*   let@ p, offset = pointer_and_offset addr in *)
+      (*   return (p, offset) *)
       | IT (MemberShift (base, tag, member), _, _) ->
         let member_off =
           Memory.int_of_ival (CF.Impl_mem.offsetof_ival !Sctypes.tagDefs_ref tag member)

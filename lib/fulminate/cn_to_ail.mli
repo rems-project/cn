@@ -208,6 +208,8 @@ val cn_to_ail_records
   :  (MembersKey.t * Symbol.sym) list ->
   AilSyntax.sigma_tag_definition list
 
+val cn_to_ail_function_ignore : Sym.t -> bool
+
 val cn_to_ail_function
   :  accept_uninterp:bool ->
   env ->

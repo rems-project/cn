@@ -598,14 +598,13 @@ let pp_message = function
     { short; descr = Some descr; state = Some state }
   | Allocation_not_live { reason; ptr; ctxt; model_constr } ->
     let adjust = function
-      | Terms.IT (CopyAllocId { loc; _ }, _, _) -> loc
       | Terms.IT (ArrayShift { base; _ }, _, _) -> base
       | Terms.IT (MemberShift (ptr, _, _), _, _) -> ptr
       | _ -> assert false
     in
     let reason, ptr =
       match reason with
-      | `Copy_alloc_id -> ("copy_alloc_id", adjust ptr)
+      | `Copy_alloc_id -> ("copy_alloc_id", ptr)
       | `Ptr_diff -> ("pointer difference", ptr)
       | `Ptr_cmp -> ("pointer comparison", ptr)
       | `ISO_array_shift -> ("array shift", adjust ptr)

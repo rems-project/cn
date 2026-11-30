@@ -581,10 +581,13 @@ let generate_c_functions
       prog5.logical_predicates
   in
   let ail_funs_and_records =
-    List.map
+    List.filter_map
       (fun cn_f ->
-         (fun r -> (cn_f, r))
-           (Cn_to_ail.cn_to_ail_function ~accept_uninterp env cn_f sigm.cn_functions))
+         if Cn_to_ail.cn_to_ail_function_ignore (fst cn_f) then
+           None
+         else
+           (fun r -> Some (cn_f, r))
+             (Cn_to_ail.cn_to_ail_function ~accept_uninterp env cn_f sigm.cn_functions))
       cn_funs
   in
   let ail_funs =

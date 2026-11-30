@@ -289,7 +289,8 @@ module Make (AD : Domain.T) = struct
     | Constructor (_, args) -> List.concat_map (fun (_, t) -> free_vars_it bound t) args
     | MemberShift (term, _, _) -> free_vars_it bound term
     | ArrayShift { base; index; _ } -> free_vars_it bound base @ free_vars_it bound index
-    | CopyAllocId { addr; loc } -> free_vars_it bound addr @ free_vars_it bound loc
+    | AddrAllocId { addr; allocid } ->
+      free_vars_it bound addr @ free_vars_it bound allocid
     | HasAllocId loc -> free_vars_it bound loc
     | SizeOf _ | OffsetOf _ -> []
     | Aligned { t; align } -> free_vars_it bound t @ free_vars_it bound align
@@ -369,7 +370,7 @@ module Make (AD : Domain.T) = struct
     | Constructor (constr, args) -> convert_constructor sigma bt constr args
     | MemberShift (term, tag, member) -> convert_membershift sigma term tag member
     | ArrayShift { base; ct; index } -> convert_arrayshift sigma base ct index
-    | CopyAllocId { addr; loc } -> convert_copyallocid sigma addr loc
+    | AddrAllocId { addr; allocid } -> convert_addrallocid sigma addr allocid
     | HasAllocId loc -> convert_hasallocid sigma loc
     | SizeOf ct -> convert_sizeof ct
     | OffsetOf (tag, member) -> convert_offsetof tag member
@@ -779,15 +780,15 @@ module Make (AD : Domain.T) = struct
             ^^^ index_smt))
 
 
-  and convert_copyallocid
+  and convert_addrallocid
         (sigma : CF.GenTypes.genTypeCategory A.sigma)
         (addr : T.t)
-        (loc : T.t)
+        (allocid : T.t)
     : Pp.document
     =
     let addr_smt = convert_indexterm sigma addr in
-    let loc_smt = convert_indexterm sigma loc in
-    Pp.(!^"cn_smt_copy_alloc_id" ^^ parens (addr_smt ^^ comma ^^^ loc_smt))
+    let allocid_smt = convert_indexterm sigma allocid in
+    Pp.(!^"cn_smt_addr_alloc_id" ^^ parens (addr_smt ^^ comma ^^^ allocid_smt))
 
 
   and convert_hasallocid (sigma : CF.GenTypes.genTypeCategory A.sigma) (loc : T.t)

@@ -48,7 +48,8 @@ module Make (GT : GenTerms.T) = struct
       | MemberShift (it', tag, member) -> MemberShift (it', tag, member)
       | ArrayShift { base; ct; index } ->
         ArrayShift { base = repl base; ct; index = repl index }
-      | CopyAllocId { addr; loc } -> CopyAllocId { addr = repl addr; loc = repl loc }
+      | AddrAllocId { addr; allocid } ->
+        AddrAllocId { addr = repl addr; allocid = repl allocid }
       | HasAllocId it' -> HasAllocId (repl it')
       | Cons (it1, it2) -> Cons (repl it1, repl it2)
       | Head it' -> Head (repl it')

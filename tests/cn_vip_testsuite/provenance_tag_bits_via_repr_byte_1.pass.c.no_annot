@@ -1,4 +1,4 @@
-return code: 0
+return code: 1
 tests/cn_vip_testsuite/provenance_tag_bits_via_repr_byte_1.pass.c:37:17: warning: experimental keyword 'to_bytes' (use of experimental features is discouraged)
   /*CN_VIP*//*@ to_bytes RW<int*>(&p); @*/
                 ^~~~~~~~ 
@@ -47,4 +47,23 @@ tests/cn_vip_testsuite/provenance_tag_bits_via_repr_byte_1.pass.c:47:7: warning:
 tests/cn_vip_testsuite/provenance_tag_bits_via_repr_byte_1.pass.c:54:22: warning: Treating bitwise operation on integers as uninterpreted.
   *(byte*)&p = (byte)((unsigned char)(*(byte*)&p) & ~3u);
                      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
-[1/1]: main -- pass
+[1/1]: main -- fail
+tests/cn_vip_testsuite/provenance_tag_bits_via_repr_byte_1.pass.c:57:3: error: Missing resource for writing
+  *p = 11;          // does this have defined behaviour?
+  ~~~^~~~ 
+Resource needed: W<signed int>(addr_alloc_id(((integer)get_opt(byte) << 0)
+    + ((integer)get_opt(byte1) << 8) + ((integer)get_opt(byte2) << 16)
+    + ((integer)get_opt(byte3) << 24) + ((integer)get_opt(byte4) << 32)
+    + ((integer)get_opt(byte5) << 40) + ((integer)get_opt(byte6) << 48)
+    + ((integer)get_opt(byte7) << 56)
+    , combine_prov_uf({
+        (cn_option<alloc_id>)get_opt(byte);
+        (cn_option<alloc_id>)get_opt(byte1);
+        (cn_option<alloc_id>)get_opt(byte2);
+        (cn_option<alloc_id>)get_opt(byte3);
+        (cn_option<alloc_id>)get_opt(byte4);
+        (cn_option<alloc_id>)get_opt(byte5);
+        (cn_option<alloc_id>)get_opt(byte6);
+        (cn_option<alloc_id>)get_opt(byte7)
+      })))
+State file: file:///tmp/state__provenance_tag_bits_via_repr_byte_1.pass.c__main.html

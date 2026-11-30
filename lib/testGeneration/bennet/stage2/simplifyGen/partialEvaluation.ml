@@ -302,7 +302,7 @@ module Make (AD : Domain.T) = struct
          | _ -> Error "Invalid OffsetOf")
       | MemberShift _ -> Error "todo: MemberShift"
       | ArrayShift _ -> Error "todo: ArrayShift"
-      | CopyAllocId _ -> Error "todo: CopyAllocId"
+      | AddrAllocId _ -> Error "todo: AddrAllocId"
       | HasAllocId _ -> Error "todo: HasAllocId"
       | Head it' ->
         let@ it' = eval_aux it' in
@@ -468,7 +468,7 @@ module Make (AD : Domain.T) = struct
         match t_ with
         (* Shared *)
         | Const _ | Sym _ | Unop _ | Binop _ | ITE _ | EachI _ | NthTuple _
-        | StructMember _ | RecordMember _ | MemberShift _ | ArrayShift _ | CopyAllocId _
+        | StructMember _ | RecordMember _ | MemberShift _ | ArrayShift _ | AddrAllocId _
         | HasAllocId _ | SizeOf _ | OffsetOf _ | Nil _ | Head _ | Tail _ | Representable _
         | Good _ | Aligned _ | MapGet _ | MapDef _ | Apply _ | Match _ ->
           eval_term_generic eval_aux prog5 it
@@ -561,7 +561,7 @@ module Make (AD : Domain.T) = struct
         match t_ with
         | Const _ | Sym _ | Unop _ | Binop _ | ITE _ | EachI _ | NthTuple _
         | StructMember _ | StructUpdate _ | RecordMember _ | RecordUpdate _ | SizeOf _
-        | OffsetOf _ | MemberShift _ | ArrayShift _ | CopyAllocId _ | HasAllocId _ | Nil _
+        | OffsetOf _ | MemberShift _ | ArrayShift _ | AddrAllocId _ | HasAllocId _ | Nil _
         | Head _ | Tail _ | Representable _ | Good _ | Aligned _ | MapGet _ | MapDef _
         | Apply _ | Let _ | Match _ ->
           eval_term_generic eval_aux prog5 it

@@ -47,6 +47,8 @@ let align_of_ctype = function
   | ct -> Z.to_int (OI.alignof !Sctypes.tagDefs_ref (Sctypes.to_ctype ct))
 
 
+let array_cell_offset ct i = size_of_ctype (Array (ct, Some i))
+
 let bt_of_sct = BT.of_sct is_signed_integer_type size_of_ctype
 
 let sbt_of_sct = BaseTypes.Surface.of_sct is_signed_integer_type size_of_ctype
@@ -72,7 +74,8 @@ type struct_piece =
 type struct_member =
   { offset : int;
     size : int;
-    member : Id.t * Sctypes.t
+    member : Id.t;
+    ct : Sctypes.t
   }
 
 type flexible_array_member =
@@ -96,6 +99,16 @@ let struct_members ((pieces, fam) : struct_layout) =
 let struct_member_types ((pieces, fam) : struct_layout) =
   ( List.filter_map (fun { member_or_padding; _ } -> member_or_padding) pieces,
     Option.map (fun f -> f.member) fam )
+
+
+let struct_members' (pieces, fam) =
+  let members =
+    List.filter_map
+      (fun ({ offset; size; member_or_padding } : struct_piece) ->
+         Option.map (fun (member, ct) -> { size; offset; member; ct }) member_or_padding)
+      pieces
+  in
+  (members, fam)
 
 
 let struct_member_offset ((pieces, fam) : struct_layout) member : int option =

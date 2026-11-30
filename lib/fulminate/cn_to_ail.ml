@@ -1320,7 +1320,7 @@ let rec cn_to_ail_expr_aux
           (mk_expr (AilEident (Sym.fresh "cn_array_shift")), [ e1; sizeof_expr; e2 ]))
     in
     dest d ~spec_mode (b1 @ b2, s1 @ s2, mk_expr ail_expr_)
-  | CopyAllocId _ -> failwith (__LOC__ ^ ": TODO CopyAllocId")
+  | AddrAllocId _ -> failwith (__LOC__ ^ ": TODO AddrAllocId")
   | HasAllocId _ -> failwith (__LOC__ ^ ": TODO HasAllocId")
   | Nil _bt -> failwith (__LOC__ ^ ": TODO Nil")
   | Cons (_x, _xs) -> failwith (__LOC__ ^ ": TODO Cons")
@@ -3319,6 +3319,15 @@ let predicate_params (rp_def : Definition.Predicate.t) =
     ]
   in
   pred_params @ auxilliary_fulm_params
+
+
+(* CP: Temporary workaround, while Fulminate doesn't support all builtin
+   functions. *)
+let cn_to_ail_function_ignore =
+  let ignore =
+    Sym.Set.of_list [ Builtins.combine_prov_s; Builtins.combine_prov_constr_s ]
+  in
+  fun s -> Sym.Set.mem s ignore
 
 
 (* TODO: Finish with rest of function - maybe header file with A.Decl_function (cn.h?) *)
