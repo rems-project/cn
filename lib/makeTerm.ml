@@ -575,63 +575,7 @@ let combine_prov_constr_ loc ~provs ~combined =
   let all_eq = and_ (List.map (fun p' -> eq_ (p, p') loc) ps) loc in
   impl_ (and_ [ isSome_ p loc; all_eq ] loc, eq_ (getOpt_ p loc, combined) loc) loc
 
-
 (* let combine_prov_constr_tuple_ loc ~provs ~combined = *)
 (*   let item_bt = BT.Option Alloc_id in *)
 (*   let provs = List.init 8 (fun i -> nthTuple_ ~item_bt (i, provs)) in *)
 (*   combine_prov_constr_ loc ~provs ~combined *)
-
-(* Returns the value obtained by interpreting the bytes at the C-type. *)
-let from_bytes_v loc (g : Global.t) =
-  let open Memory in
-  let rec aux bs = function
-    | Sctypes.Void | Function _ | Array (_, None) -> assert false
-    | Array (ct, Some n) ->
-      make_array_
-        ~index_bt:WT.default_quantifier_bt
-        ~item_bt:(bt_of_sct ct)
-        (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-        loc
-    | Byte -> hd bs
-    | Union _tag -> tuple_ bs loc
-    | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
-      (struct__ tag)
-        (map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems)
-        loc
-    | Integer ity -> combine_bytes loc ~wrap:true ity bs
-    | Pointer _ ->
-      let addr = combine_bytes loc ~wrap:false (Unsigned Intptr_t) bs in
-      let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
-      let byte_provs = tuple_ (map get_prov bs) loc in
-      let allocid = apply_ Builtins.combine_prov_s [ byte_provs ] Alloc_id loc in
-      MT.addrAllocId_ ~addr ~allocid loc
-  in
-  aux
-
-
-(* Returns the byte footprint that must be initialised for interpreting
-   the bytes at the C-type. *)
-let from_bytes_read_fp (g : Global.t) =
-  let open Memory in
-  let rec aux bs = function
-    | Sctypes.Void | Function _ | Array (_, None) -> assert false
-    | Array (ct, Some n) ->
-      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-    | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.Global.struct_decls) in
-      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
-    | Byte -> []
-    | Union _ -> []
-    | Integer _ -> bs
-    | Pointer _ -> bs
-  in
-  aux
-
-
-let from_bytes_fp_init loc g bs ct =
-  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
-
-
-let from_bytes_fp_good loc g bs ct =
-  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
