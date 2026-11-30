@@ -1,7 +1,7 @@
 return code: 1
 [1/2]: f -- fail
 [2/2]: main -- pass
-tests/cn/copy_alloc_id2.error.c:10:12: error: Pointer `p` needs to be live for copy_alloc_id
+tests/cn/copy_alloc_id2.error.c:10:12: error: Pointer `addr_alloc_id((integer)p + 0, (alloc_id)p)` needs to be live for copy_alloc_id
   int* q = __cerbvar_copy_alloc_id(p_int + 0ULL, p);
            ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
 Need an Alloc or RW in context with same allocation id
