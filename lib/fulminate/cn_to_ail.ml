@@ -3321,6 +3321,15 @@ let predicate_params (rp_def : Definition.Predicate.t) =
   pred_params @ auxilliary_fulm_params
 
 
+(* CP: Temporary workaround, while Fulminate doesn't support all builtin
+   functions. *)
+let cn_to_ail_function_ignore =
+  let ignore =
+    Sym.Set.of_list [ Builtins.combine_prov_s; Builtins.combine_prov_constr_s ]
+  in
+  fun s -> Sym.Set.mem s ignore
+
+
 (* TODO: Finish with rest of function - maybe header file with A.Decl_function (cn.h?) *)
 let cn_to_ail_function
       ~accept_uninterp
