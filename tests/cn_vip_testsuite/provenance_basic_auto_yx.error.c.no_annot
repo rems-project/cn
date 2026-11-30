@@ -12,5 +12,23 @@ tests/cn_vip_testsuite/provenance_basic_auto_yx.error.c:13:17: warning: focus: i
 tests/cn_vip_testsuite/provenance_basic_auto_yx.error.c:19:5: error: Missing resource for writing
     *p = 11;  // CN VIP UB
     ~~~^~~~ 
-Resource needed: W<signed int>(value)
+Resource needed: W<signed int>(addr_alloc_id((
+      (integer)get_opt(call__memcmp2_DestR[0]) << 0
+    ) + ((integer)get_opt(call__memcmp2_DestR[1]) << 8)
+    + ((integer)get_opt(call__memcmp2_DestR[2]) << 16)
+    + ((integer)get_opt(call__memcmp2_DestR[3]) << 24)
+    + ((integer)get_opt(call__memcmp2_DestR[4]) << 32)
+    + ((integer)get_opt(call__memcmp2_DestR[5]) << 40)
+    + ((integer)get_opt(call__memcmp2_DestR[6]) << 48)
+    + ((integer)get_opt(call__memcmp2_DestR[7]) << 56)
+    , combine_prov_uf({
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[0]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[1]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[2]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[3]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[4]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[5]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[6]);
+        (cn_option<alloc_id>)get_opt(call__memcmp2_DestR[7])
+      })))
 State file: file:///tmp/state__provenance_basic_auto_yx.error.c__main.html

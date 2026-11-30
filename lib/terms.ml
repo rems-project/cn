@@ -293,12 +293,12 @@ let pp
       ^/^ group ((nest 2 @@ lbrace ^^ break 0 ^^ aux 0 t) ^^ break 0 ^^ rbrace)
     | NthTuple (n, it2) ->
       wrap_after 15 (aux 15 it2 ^^ dot ^^ !^("member" ^ string_of_int n))
-    | Tuple its -> braces (separate_map (semi ^^ space) (aux 0) its)
+    | Tuple its -> braces (separate_map (semi ^^ break 1) (aux 0) its)
     | Struct (_tag, members) ->
       lbrace
-      ^^ hardline
+      (* ^^ hardline *)
       ^^ flow_map
-           (comma ^^ hardline)
+           (comma ^^ break 1)
            (fun (member, it) ->
               group @@ (group @@ dot ^^ Id.pp member ^^^ equals) ^^^ align (aux 0 it))
            members
