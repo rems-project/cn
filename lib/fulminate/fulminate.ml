@@ -45,6 +45,7 @@ type 'a memory_access =
         op : [ `Incr | `Decr ];
         lvalue : 'a CF.AilSyntax.expression
       }
+  | CompoundLiteral of { loc : Cerb_location.t }
 
 let collect_memory_accesses (_, sigm) =
   let open CF.AilSyntax in
@@ -98,11 +99,13 @@ let collect_memory_accesses (_, sigm) =
     | AilEsizeof_expr _ | AilEalignof _ | AilEreg_load _ | AilEinvalid _
     | AilElabel_addressGNU _ ->
       ()
+    | AilEcompound (_, _, e) ->
+      acc := (CompoundLiteral { loc }, env) :: !acc;
+      aux_expr e env
     | AilEunary (_, e)
     | AilEcast (_, _, e)
     | AilEassert e
     | AilEunion (_, _, Some e)
-    | AilEcompound (_, _, e)
     | AilEmemberof (e, _)
     | AilEmemberofptr (e, _)
     | AilEannot (_, e)
@@ -213,6 +216,7 @@ let memory_accesses_injections ail_prog =
     | StoreOp { lvalue; _ }
     | Postfix { lvalue; _ } ->
       is_register lvalue || accesses_compound_literal lvalue
+    | CompoundLiteral _ -> false
   in
   List.iter
     (* HK: Currently, `env` is ignored. It will be used in future patches. *)
@@ -274,7 +278,10 @@ let memory_accesses_injections ail_prog =
            acc
            := (region (b, pos1) NoCursor, [ "CN_POSTFIX(" ])
               :: (region (pos2, e) NoCursor, [ ", " ^ op_str ^ ")" ])
-              :: !acc))
+              :: !acc
+         | CompoundLiteral { loc } ->
+           let b, e = pos_bbox loc in
+           acc := (point b, [ "CN_COMPOUND_LITERAL(" ]) :: (point e, [ ")" ]) :: !acc))
     xs;
   !acc
 
