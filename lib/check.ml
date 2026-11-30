@@ -1551,34 +1551,6 @@ let check_all_bytes_specified loc bytes =
 
 
 
-
-(* Returns the byte footprint that must be initialised for interpreting
-   the bytes at the C-type. *)
-let from_bytes_read_fp (g : Global.t) =
-  let open Memory in
-  let rec aux bs = function
-    | Sctypes.Void | Function _ | Array (_, None) -> assert false
-    | Array (ct, Some n) ->
-      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-    | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.Global.struct_decls) in
-      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
-    | Byte -> []
-    | Union _ -> []
-    | Integer _ -> bs
-    | Pointer _ -> bs
-  in
-  aux
-
-
-let from_bytes_fp_init loc g bs ct =
-  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
-
-
-let from_bytes_fp_good loc g bs ct =
-  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
-
-
 let rec check_expr
           (labels : BT.t Mu.expr Mu.label_context)
           inlined
@@ -2259,9 +2231,9 @@ let rec check_expr
                 return b
               in
               let@ bytes = ListM.mapiM do_byte (bytes_list pred.pointer ct Init loc) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_init loc global bytes ct)) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_good loc global bytes ct)) in
-              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () = add_c loc (LC.T (from_bytes_fp_init loc global.struct_decls bytes ct)) in
+              let@ () = add_c loc (LC.T (from_bytes_fp_good loc global.struct_decls bytes ct)) in
+              let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
               add_c loc (LC.T (eq_ (fb_value, value) loc)))
          | From ->
@@ -2276,9 +2248,9 @@ let rec check_expr
             | Uninit -> add_r loc (P pred, O (default_ (Memory.bt_of_sct ct) here))
             | Init ->
               let@ () =
-                check_all_bytes_specified loc (from_bytes_read_fp global bytes ct)
+                check_all_bytes_specified loc (from_bytes_read_fp global.struct_decls bytes ct)
               in
-              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
               add_r loc (P pred, O fb_value)))
       | Have _lc ->

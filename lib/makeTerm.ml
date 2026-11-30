@@ -619,7 +619,7 @@ let combine_bytes loc ~wrap ity bytes =
 let extr from ct bytes = List.(take (Memory.size_of_ctype ct) (drop from bytes))
 
 (* Returns the value obtained by interpreting the bytes at the C-type. *)
-let from_bytes_v loc (g : Global.t) =
+let from_bytes_v loc struct_decls =
   let open Memory in
   let open List in
   let rec aux bs = function
@@ -635,7 +635,7 @@ let from_bytes_v loc (g : Global.t) =
     | Byte -> (hd bs, [])
     | Union _tag -> (tuple_ bs loc, [])
     | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
+      let mems, _fam = struct_members' (Sym.Map.find tag struct_decls) in
       let results =
         map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems
       in
@@ -654,3 +654,31 @@ let from_bytes_v loc (g : Global.t) =
       (addrAllocId_ ~addr ~allocid loc, [ lc ])
   in
   aux
+
+
+(* Returns the byte footprint that must be initialised for interpreting
+   the bytes at the C-type. *)
+let from_bytes_read_fp struct_decls =
+  let open Memory in
+  let open List in
+  let rec aux bs = function
+    | Sctypes.Void | Function _ | Array (_, None) -> assert false
+    | Array (ct, Some n) ->
+      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
+    | Struct tag ->
+      let mems, _fam = struct_members' (Sym.Map.find tag struct_decls) in
+      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
+    | Byte -> []
+    | Union _ -> []
+    | Integer _ -> bs
+    | Pointer _ -> bs
+  in
+  aux
+
+
+let from_bytes_fp_init loc g bs ct =
+  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
+
+
+let from_bytes_fp_good loc g bs ct =
+  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
