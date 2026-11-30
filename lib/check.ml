@@ -1584,25 +1584,27 @@ let from_bytes_v loc (g : Global.t) =
   let rec aux bs = function
     | Sctypes.Void | Function _ | Array (_, None) -> assert false
     | Array (ct, Some n) ->
-      make_array_
-        ~index_bt:WT.default_quantifier_bt
-        ~item_bt:(bt_of_sct ct)
-        (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-        loc
-    | Byte -> hd bs
-    | Union _tag -> tuple_ bs loc
+      let results, lcs = List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct)) in
+      let value = make_array_ ~index_bt:WT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc in
+      (value, List.concat lcs)
+    | Byte -> (hd bs, [])
+    | Union _tag -> (tuple_ bs loc, [])
     | Struct tag ->
       let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
-      (struct__ tag)
-        (map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems)
-        loc
-    | Integer ity -> combine_bytes loc ~wrap:true ity bs
+      let results =
+        map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems
+      in
+      let mvs = List.map (fun (m, (mv, _lc)) -> (m, mv)) results in
+      let lcs = List.concat_map (fun (_m, (_mv, lc)) -> lc) results in
+      (struct__ tag mvs loc, lcs)
+    | Integer ity -> (combine_bytes loc ~wrap:true ity bs, [])
     | Pointer _ ->
       let addr = combine_bytes loc ~wrap:false (Unsigned Intptr_t) bs in
       let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
       let byte_provs = tuple_ (map get_prov bs) loc in
       let allocid = apply_ Builtins.combine_prov_s [ byte_provs ] Alloc_id loc in
-      MT.addrAllocId_ ~addr ~allocid loc
+      let lc = apply_ Builtins.combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc in
+      (MT.addrAllocId_ ~addr ~allocid loc, [lc])
   in
   aux
 
@@ -2316,7 +2318,9 @@ let rec check_expr
               let@ bytes = ListM.mapiM do_byte (bytes_list pred.pointer ct Init loc) in
               let@ () = add_c loc (LC.T (from_bytes_fp_init loc global bytes ct)) in
               let@ () = add_c loc (LC.T (from_bytes_fp_good loc global bytes ct)) in
-              add_c loc (LC.T (eq_ (from_bytes_v loc global bytes ct, value) loc)))
+              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
+              add_c loc (LC.T (eq_ (fb_value, value) loc)))
          | From ->
            let get_byte re =
              let@ _, O o =
@@ -2331,7 +2335,9 @@ let rec check_expr
               let@ () =
                 check_all_bytes_specified loc (from_bytes_read_fp global bytes ct)
               in
-              add_r loc (P pred, O (from_bytes_v loc global bytes ct))))
+              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
+              add_r loc (P pred, O fb_value)))
       | Have _lc ->
         fail (fun _ ->
           { loc;

@@ -1183,24 +1183,24 @@ module CN_Functions = struct
 
   let declare_function_group s group = List.iter (declare_or_define_function s) group
 
-  let add_combine_prov_constraint s =
-    let here = Locations.other __LOC__ in
-    let _, combine_prov_s, combine_prov_def = Builtins.combine_prov_def in
-    let _, combine_prov_constr_s, _ = Builtins.combine_prov_constr_def in
-    let[@warning "-8"] [ (provs_s, provs_bt) ] = combine_prov_def.args in
-    let provs = sym_ (provs_s, provs_bt, here) in
-    let combined = apply_ combine_prov_s [ provs ] combine_prov_def.return_bt here in
-    let constr =
-      translate_term s (apply_ combine_prov_constr_s [ provs; combined ] BT.Bool here)
-    in
-    let q = (SMT.atom (CN_Names.fn_name provs_s), translate_base_type provs_bt) in
-    ack_command s (SMT.assume (SMT.forall [ q ] constr))
+  (* let add_combine_prov_constraint s = *)
+  (*   let here = Locations.other __LOC__ in *)
+  (*   let _, combine_prov_s, combine_prov_def = Builtins.combine_prov_def in *)
+  (*   let _, combine_prov_constr_s, _ = Builtins.combine_prov_constr_def in *)
+  (*   let[@warning "-8"] [ (provs_s, provs_bt) ] = combine_prov_def.args in *)
+  (*   let provs = sym_ (provs_s, provs_bt, here) in *)
+  (*   let combined = apply_ combine_prov_s [ provs ] combine_prov_def.return_bt here in *)
+  (*   let constr = *)
+  (*     translate_term s (apply_ combine_prov_constr_s [ provs; combined ] BT.Bool here) *)
+  (*   in *)
+  (*   let q = (SMT.atom (CN_Names.fn_name provs_s), translate_base_type provs_bt) in *)
+  (*   ack_command s (SMT.assume (SMT.forall [ q ] constr)) *)
 
 
   let declare s =
     declare_arith_uf_functions s;
-    List.iter (declare_function_group s) (Option.get s.globals.logical_function_order);
-    add_combine_prov_constraint s
+    List.iter (declare_function_group s) (Option.get s.globals.logical_function_order)
+    (* add_combine_prov_constraint s *)
 end
 
 (** Declare various types always available to the solver. *)
