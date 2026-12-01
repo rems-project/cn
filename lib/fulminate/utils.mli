@@ -45,8 +45,6 @@ val create_binding
     * Ctype.qualifiers
     * 'b)
 
-val find_ctype_from_bindings : (Sym.t * ('a * 'b * 'c * 'd)) list -> Sym.t -> 'd
-
 val find_binding
   :  (Sym.t * (('a * 'b * bool) * 'c * 'd * Ctype.ctype)) list ->
   Sym.t ->

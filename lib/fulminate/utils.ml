@@ -154,11 +154,6 @@ let create_binding sym ctype =
   A.(sym, ((Cerb_location.unknown, Automatic, false), None, C.no_qualifiers, ctype))
 
 
-let find_ctype_from_bindings bindings sym =
-  let _, (_, _, _, ctype) = List.find (fun (sym', _) -> Sym.equal sym sym') bindings in
-  ctype
-
-
 let find_binding bindings sym = List.find (fun (sym', _) -> Sym.equal sym sym') bindings
 
 (* Decl_object of (storageDuration * bool) * maybe alignment * qualifiers * ctype*)
