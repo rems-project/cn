@@ -107,56 +107,6 @@ let generate_c_local_cn_addr_bs_ss ~contains_user_spec ~is_register sym =
     ([], [])
 
 
-(* int x = 0, y = 5;
-
-   ->
-
-   int x = 0, _dummy = (c_map_local(&x), 0), y = 5, _dummy2 = (c_map_local(&y), 0); *)
-
-(* NEW SCHEME:
-
-   Case 1: initial value provided
-   =================================
-
-   int x = 0, y = 5;
-
-   ->
-
-   int x = (c_map_local(&x), 0), y = (c_map_local(&y), 5);
-
-   Case 2: no initial value (expr_opt = None)
-   ===========================================
-
-   int x;
-
-   ->
-
-   ?????????
-   NB: In this special case for inside a for-loop condition, it's unlikely that there will be no initial value provided. Leaving as a TODO for now.
-*)
-
-(* TODO: Include binding + declaration of <sym>_addr_cn via generate_c_local_cn_addr_var function *)
-let rec gen_loop_ownership_entry_decls bindings = function
-  | [] -> []
-  | (sym, expr_opt) :: xs ->
-    (* For now, requiring that every variable being declared has some initial value *)
-    (match expr_opt with
-     | Some expr ->
-       let ctype = find_ctype_from_bindings bindings sym in
-       (* TODO: check if register. Whole function buggy and to-be-fixed *)
-       let entry_fcall = generate_c_local_ownership_entry_fcall (sym, ctype) in
-       let new_rhs_expr = mk_expr A.(AilEbinary (entry_fcall, Comma, expr)) in
-       (sym, Some new_rhs_expr) :: gen_loop_ownership_entry_decls bindings xs
-     | None ->
-       let error_msg =
-         Printf.sprintf
-           "TODO: Uninitialised declared variables in loop conditions not supported yet. \
-            For a quick fix, provide some initial value for variable %s\n"
-           (Sym.pp_string sym)
-       in
-       failwith error_msg)
-
-
 type entry_register_inj =
   { initialiser_loc : Cerb_location.t;
     entry_register_fcalls : CF.GenTypes.genTypeCategory A.expression list;
@@ -170,73 +120,58 @@ type c_local_entry_injs =
       (* Registration of locals not registered within an initialiser + <sym>_addr_cn declarations *)
   }
 
-let generate_c_local_ownership_entry_inj
-      ~contains_user_spec
-      ~is_forloop
-      loc
-      decls
-      bindings
-  =
-  if is_forloop then (
-    (* TODO: handle register-ness separately *)
-    let new_decls = gen_loop_ownership_entry_decls bindings decls in
-    { entry_register_injs = [];
-      post_decl_injs = [ (loc, bindings, [ A.AilSdeclaration new_decls ]) ]
-    })
-  else (
-    (* Unregistered locals are registered in the next initialiser *)
-    let entry_register_injs, unregistered =
-      List.fold_left
-        (fun (injs, unregistered) (sym, e_opt) ->
-           let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
-           if is_register then
-             (injs, unregistered)
-           else (
-             let unregistered = unregistered @ [ (sym, ctype) ] in
-             match e_opt with
-             (* These stay in unregistered, as they cannot be wrapped in a comma expression:
+let generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings =
+  (* Unregistered locals are registered in the next initialiser *)
+  let entry_register_injs, unregistered =
+    List.fold_left
+      (fun (injs, unregistered) (sym, e_opt) ->
+         let _, ((_, _, is_register), _, _, ctype) = find_binding bindings sym in
+         if is_register then
+           (injs, unregistered)
+         else (
+           let unregistered = unregistered @ [ (sym, ctype) ] in
+           match e_opt with
+           (* These stay in unregistered, as they cannot be wrapped in a comma expression:
                 - an initialiser list, e.g. struct s x = { 1, 2 }, which also has no location
                 - a string literal initialising an array, e.g. char s[] = "abc" *)
-             | Some
-                 (A.AnnotatedExpression
-                    (_, _, _, (AilEstruct _ | AilEarray _ | AilEunion _)))
-             | None ->
-               (injs, unregistered)
-             | Some (A.AnnotatedExpression (_, _, e_loc, _) as e) ->
-               let entry_register_fcalls =
-                 List.map generate_c_local_ownership_entry_fcall unregistered
-               in
-               (* A constant is not a null pointer constant inside a comma expression, so the constant initialiser needs to be explicitly cast to the pointer type *)
-               let cast_ctype =
-                 match rm_ctype ctype with
-                 | C.Pointer _ when CF.AilSyntaxAux.is_null_pointer_constant e ->
-                   Some ctype
-                 | _ -> None
-               in
-               ( injs @ [ { initialiser_loc = e_loc; entry_register_fcalls; cast_ctype } ],
-                 [] )))
-        ([], [])
-        decls
-    in
-    (* if any unregistered vars remaining, register them after the declaration *)
-    let post_decl_entry_register_stats =
-      List.filter_map (generate_c_local_ownership_entry ~is_register:false) unregistered
-    in
-    let addr_cn_bs_and_ss =
-      List.map
-        (fun (sym, _) ->
-           let _, ((_, _, is_register), _, _, _) = find_binding bindings sym in
-           generate_c_local_cn_addr_bs_ss ~contains_user_spec ~is_register sym)
-        decls
-    in
-    let addr_cn_bs, addr_cn_ss = List.split addr_cn_bs_and_ss in
-    { entry_register_injs;
-      post_decl_injs =
-        [ ( get_end_loc loc,
-            List.concat addr_cn_bs,
-            post_decl_entry_register_stats @ List.concat addr_cn_ss )
-        ]
-    })
+           | Some
+               (A.AnnotatedExpression (_, _, _, (AilEstruct _ | AilEarray _ | AilEunion _)))
+           | None ->
+             (injs, unregistered)
+           | Some (A.AnnotatedExpression (_, _, e_loc, _) as e) ->
+             let entry_register_fcalls =
+               List.map generate_c_local_ownership_entry_fcall unregistered
+             in
+             (* A constant is not a null pointer constant inside a comma expression, so the constant initialiser needs to be explicitly cast to the pointer type *)
+             let cast_ctype =
+               match rm_ctype ctype with
+               | C.Pointer _ when CF.AilSyntaxAux.is_null_pointer_constant e -> Some ctype
+               | _ -> None
+             in
+             ( injs @ [ { initialiser_loc = e_loc; entry_register_fcalls; cast_ctype } ],
+               [] )))
+      ([], [])
+      decls
+  in
+  (* if any unregistered vars remaining, register them after the declaration *)
+  let post_decl_entry_register_stats =
+    List.filter_map (generate_c_local_ownership_entry ~is_register:false) unregistered
+  in
+  let addr_cn_bs_and_ss =
+    List.map
+      (fun (sym, _) ->
+         let _, ((_, _, is_register), _, _, _) = find_binding bindings sym in
+         generate_c_local_cn_addr_bs_ss ~contains_user_spec ~is_register sym)
+      decls
+  in
+  let addr_cn_bs, addr_cn_ss = List.split addr_cn_bs_and_ss in
+  let post_decl_injs =
+    [ ( get_end_loc loc,
+        List.concat addr_cn_bs,
+        post_decl_entry_register_stats @ List.concat addr_cn_ss )
+    ]
+  in
+  { entry_register_injs; post_decl_injs }
 
 
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
@@ -623,12 +558,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
     match s_ with
     | A.(AilSdeclaration decls) ->
       let entry_injs =
-        generate_c_local_ownership_entry_inj
-          ~contains_user_spec
-          ~is_forloop
-          loc
-          decls
-          bindings
+        generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings
       in
       let injs' =
         List.map
@@ -647,17 +577,13 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
              A.{ node = A.AilSwhile (_, s, _); _ }
            ] as ss) ) ->
       if is_forloop then (
-        (* WIP: special case for for-loops *)
         let entry_injs =
-          generate_c_local_ownership_entry_inj
-            ~contains_user_spec
-            ~is_forloop
-            decl_loc
-            decls
-            bs
+          generate_c_local_ownership_entry_inj ~contains_user_spec decl_loc decls bs
         in
         let injs' = aux_stmt [] s in
-        concat_block_local_injs [ ret_standard_injs entry_injs.post_decl_injs; injs' ])
+        (* TODO: Register variables that couldn't be registered yet (e.g. list initialisers, uninitialised declared vars). Currently thrown away by not returning entry_injs.post_decl_injs *)
+        concat_block_local_injs
+          [ ret_local_entry_injs entry_injs.entry_register_injs; injs' ])
       else
         gen_standard_block_injs (bs, ss) aux_stmt loc
     | AilSblock (bs, ss) -> gen_standard_block_injs (bs, ss) aux_stmt loc
