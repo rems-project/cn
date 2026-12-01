@@ -454,11 +454,12 @@ let get_c_control_flow_ownership_injs stat =
   get_c_control_flow_ownership_injs_aux [] [] [] [] stat
 
 
-(* Statements to inject before and after a for loop that declares variable(s) *)
+(* Injections for a for loop that declares variable(s) *)
 type for_loop_inj_info =
-  { for_loop_loc : Cerb_location.t;
-    for_loop_entry_bs_and_ss : ail_bindings_and_statements;
-    for_loop_exit_ss : CF.GenTypes.genTypeCategory A.statement_ list
+  { loc : Cerb_location.t;
+    entry_register_injs : entry_register_inj list;
+    entry_bs_and_ss : ail_bindings_and_statements;
+    exit_ss : CF.GenTypes.genTypeCategory A.statement_ list
   }
 
 type block_local_injs =
@@ -708,18 +709,15 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
             for_loop_addr_syms
         in
         let for_loop_inj_info =
-          { for_loop_loc = loc;
-            for_loop_entry_bs_and_ss = (for_loop_addr_bs, for_loop_addr_decls);
-            for_loop_exit_ss = for_loop_exit_stats
+          { loc;
+            entry_register_injs = entry_injs.entry_register_injs;
+            entry_bs_and_ss = (for_loop_addr_bs, for_loop_addr_decls);
+            exit_ss = for_loop_exit_stats
           }
         in
         let injs' = aux_stmt [] s in
         (* TODO: Register variables that couldn't be registered yet (e.g. list initialisers, uninitialised declared vars). Currently thrown away by not returning entry_injs.post_decl_injs *)
-        concat_block_local_injs
-          [ ret_local_entry_injs entry_injs.entry_register_injs;
-            ret_for_loop_injs [ for_loop_inj_info ];
-            injs'
-          ])
+        concat_block_local_injs [ ret_for_loop_injs [ for_loop_inj_info ]; injs' ])
       else
         gen_standard_block_injs (bs, ss) aux_stmt loc
     | AilSblock (bs, ss) -> gen_standard_block_injs (bs, ss) aux_stmt loc
@@ -767,11 +765,11 @@ let get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf stat
   in
   let injs' = get_c_control_flow_ownership_injs statement in
   let injs = block_local_injs.standard_injs @ injs' in
-  let locs = List.map (fun o_inj -> o_inj.loc) injs in
+  let locs = List.map (fun (o_inj : ownership_injection) -> o_inj.loc) injs in
   let locs = remove_duplicates [] locs in
   let rec combine_injs_over_location loc = function
     | [] -> []
-    | inj :: injs' ->
+    | (inj : ownership_injection) :: injs' ->
       if
         String.equal
           (Cerb_location.location_to_string loc)

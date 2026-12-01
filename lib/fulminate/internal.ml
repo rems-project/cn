@@ -125,7 +125,10 @@ let generate_stack_local_var_inj_strs
              [ "(" ^ String.concat ", " entry_register_fcall_strs ^ ", " ^ cast_start ] );
            (get_end_loc inj.initialiser_loc, [ cast_end ^ ")" ])
          ])
-      block_local_injs.local_entry_injs
+      (block_local_injs.local_entry_injs
+       @ List.concat_map
+           (fun (inj : OE.for_loop_inj_info) -> inj.entry_register_injs)
+           block_local_injs.for_loop_injs)
   in
   (* for (int i = 0; ..) { .. }
      ->
@@ -147,12 +150,12 @@ let generate_stack_local_var_inj_strs
     List.split
       (List.map
          (fun (inj : OE.for_loop_inj_info) ->
-            ( ( get_start_loc inj.for_loop_loc,
+            ( ( get_start_loc inj.loc,
                 (* Declare ghost variables *)
-                open_brace @ generate_ail_stat_strs inj.for_loop_entry_bs_and_ss ),
-              ( get_end_loc inj.for_loop_loc,
+                open_brace @ generate_ail_stat_strs inj.entry_bs_and_ss ),
+              ( get_end_loc inj.loc,
                 (* Unmap from ghost state *)
-                generate_ail_stat_strs ([], inj.for_loop_exit_ss) @ close_brace ) ))
+                generate_ail_stat_strs ([], inj.exit_ss) @ close_brace ) ))
          block_local_injs.for_loop_injs)
   in
   { entry_ownership_str;

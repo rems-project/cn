@@ -24,9 +24,10 @@ type entry_register_inj =
   }
 
 type for_loop_inj_info =
-  { for_loop_loc : Cerb_location.t;
-    for_loop_entry_bs_and_ss : ail_bindings_and_statements;
-    for_loop_exit_ss : GenTypes.genTypeCategory AilSyntax.statement_ list
+  { loc : Cerb_location.t;
+    entry_register_injs : entry_register_inj list;
+    entry_bs_and_ss : ail_bindings_and_statements;
+    exit_ss : GenTypes.genTypeCategory AilSyntax.statement_ list
   }
 
 type block_local_injs =
