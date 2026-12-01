@@ -39,6 +39,7 @@ type stack_local_var_inj_info =
   { entry_ownership_str : string list;
     exit_ownership_str : string list;
     block_ownership_stmts : (Cerb_location.t * string list) list;
+    for_loop_entry_stmts : (Cerb_location.t * string list) list;
     return_ownership_stmts :
       (Cerb_location.t * (CF.GenTypes.genTypeCategory A.expression option * string list))
         list
@@ -138,26 +139,27 @@ let generate_stack_local_var_inj_strs
        c_remove_from_ghost_state(cn_for_loop_N, sizeof(int));
      }
      with the braces and i_addr_cn only in functions with a spec *)
-  let for_loop_strs =
+  let for_loop_entry_stmts, for_loop_exit_stmts =
     (* With a spec, <sym>_addr_cn is declared before the loop. Its name is fixed, so the loop is braced to stop two loops over the same variable in the same scope redeclaring it *)
     let open_brace, close_brace =
       if contains_user_spec then ([ "{" ], [ "}" ]) else ([], [])
     in
-    List.concat_map
-      (fun (inj : OE.for_loop_inj_info) ->
-         [ ( get_start_loc inj.for_loop_loc,
-             (* Declare ghost variables *)
-             open_brace @ generate_ail_stat_strs inj.for_loop_entry_bs_and_ss );
-           ( get_end_loc inj.for_loop_loc,
-             (* Unmap from ghost state *)
-             generate_ail_stat_strs ([], inj.for_loop_exit_ss) @ close_brace )
-         ])
-      block_local_injs.for_loop_injs
+    List.split
+      (List.map
+         (fun (inj : OE.for_loop_inj_info) ->
+            ( ( get_start_loc inj.for_loop_loc,
+                (* Declare ghost variables *)
+                open_brace @ generate_ail_stat_strs inj.for_loop_entry_bs_and_ss ),
+              ( get_end_loc inj.for_loop_loc,
+                (* Unmap from ghost state *)
+                generate_ail_stat_strs ([], inj.for_loop_exit_ss) @ close_brace ) ))
+         block_local_injs.for_loop_injs)
   in
   { entry_ownership_str;
     exit_ownership_str;
     block_ownership_stmts =
-      block_ownership_stmts @ gcc_strs @ local_entry_strs @ for_loop_strs;
+      block_ownership_stmts @ gcc_strs @ local_entry_strs @ for_loop_exit_stmts;
+    for_loop_entry_stmts;
     return_ownership_stmts
   }
 
@@ -336,7 +338,8 @@ let generate_c_specs_internal
   ( [ ( instrumentation.fn,
         (cn_spec_inj_info.pre_str @ entry_strs, exit_strs @ cn_spec_inj_info.post_str) )
     ],
-    cn_spec_inj_info.in_stmt_and_loop_inv_injs
+    stack_local_var_inj_info.for_loop_entry_stmts
+    @ cn_spec_inj_info.in_stmt_and_loop_inv_injs
     @ stack_local_var_inj_info.block_ownership_stmts,
     stack_local_var_inj_info.return_ownership_stmts )
 

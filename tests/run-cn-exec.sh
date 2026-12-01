@@ -51,7 +51,6 @@ SUCCESS=$(find cn -name '*.c' \
     ! -name "b_or.c" \
     ! -name "mod_with_constants.c" \
     ! -name "inconsistent.c" \
-    ! -name "forloop_with_decl.c" \
     ! -path "tree16/as_partial_map/tree16.c" \
     ! -path "tree16/as_mutual_dt/tree16.c" \
     ! -name "mod.c" \
@@ -131,7 +130,6 @@ NO_MAIN="\
        "
 
 BUGGY="\
-       cn/forloop_with_decl.c \
        cn/get_from_arr.c \
        cn/split_case.c \
        cn/tag_defs.c \
