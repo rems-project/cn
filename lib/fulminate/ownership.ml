@@ -120,7 +120,19 @@ type c_local_entry_injs =
       (* Registration of locals not registered within an initialiser + <sym>_addr_cn declarations *)
   }
 
-let generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings =
+(* cn_for_loop_<fresh> = &xs *)
+let generate_c_for_loop_addr_assign (for_loop_addr_sym, local_sym) =
+  let local_addr = mk_expr A.(AilEunary (Address, mk_expr (AilEident local_sym))) in
+  mk_expr A.(AilEassign (mk_expr (AilEident for_loop_addr_sym), local_addr))
+
+
+let generate_c_local_ownership_entry_inj
+      ~contains_user_spec
+      ~for_loop_addr_syms
+      loc
+      decls
+      bindings
+  =
   (* Unregistered locals are registered in the next initialiser *)
   let entry_register_injs, unregistered =
     List.fold_left
@@ -140,7 +152,18 @@ let generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings 
              (injs, unregistered)
            | Some (A.AnnotatedExpression (_, _, e_loc, _) as e) ->
              let entry_register_fcalls =
-               List.map generate_c_local_ownership_entry_fcall unregistered
+               List.concat_map
+                 (fun (sym, ctype) ->
+                    let entry_fcall =
+                      generate_c_local_ownership_entry_fcall (sym, ctype)
+                    in
+                    match List.assoc_opt Sym.equal sym for_loop_addr_syms with
+                    | Some for_loop_addr_sym ->
+                      [ entry_fcall;
+                        generate_c_for_loop_addr_assign (for_loop_addr_sym, sym)
+                      ]
+                    | None -> [ entry_fcall ])
+                 unregistered
              in
              (* A constant is not a null pointer constant inside a comma expression, so the constant initialiser needs to be explicitly cast to the pointer type *)
              let cast_ctype =
@@ -174,21 +197,36 @@ let generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings 
   { entry_register_injs; post_decl_injs }
 
 
+(* void* cn_for_loop_<fresh> = 0; *)
+let generate_c_for_loop_addr_decl for_loop_addr_sym =
+  (* Mark as const volatile *)
+  let qs = C.{ const = true; restrict = false; volatile = true } in
+  let ctype = mk_ctype C.(Pointer (qs, mk_ctype Void)) in
+  let binding = create_binding for_loop_addr_sym ctype in
+  (* Initialise to 0, in case never initialised in header, for unmapping from ghost state later. Unmapping 0 is harmless *)
+  let zero =
+    mk_expr A.(AilEconst (ConstantInteger (IConstant (Z.zero, Decimal, None))))
+  in
+  (binding, A.(AilSdeclaration [ (for_loop_addr_sym, Some zero) ]))
+
+
+(* c_remove_from_ghost_state(<addr>, sizeof(struct node * )); *)
+let generate_c_ownership_exit addr ctype =
+  let arg2 = A.(AilEsizeof (C.no_qualifiers, ctype)) in
+  A.(
+    AilSexpr
+      (mk_expr
+         (AilEcall
+            ( mk_expr (AilEident c_remove_ownership_fn_sym),
+              List.map mk_expr [ addr; arg2 ] ))))
+
+
 (* c_remove_local_footprint(&xs, cn_ownership_global_ghost_state,
    sizeof(struct node * )); *)
 let generate_c_local_ownership_exit ~is_register (local_sym, local_ctype) =
   if not is_register then (
     let local_ident = mk_expr A.(AilEident local_sym) in
-    let arg1 = A.(AilEunary (Address, local_ident)) in
-    let arg2 = A.(AilEsizeof (C.no_qualifiers, local_ctype)) in
-    Some
-      A.(
-        AilSexpr
-          (mk_expr
-             A.(
-               AilEcall
-                 ( mk_expr (AilEident c_remove_ownership_fn_sym),
-                   List.map mk_expr [ arg1; arg2 ] )))))
+    Some (generate_c_ownership_exit A.(AilEunary (Address, local_ident)) local_ctype))
   else
     None
 
@@ -558,7 +596,12 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
     match s_ with
     | A.(AilSdeclaration decls) ->
       let entry_injs =
-        generate_c_local_ownership_entry_inj ~contains_user_spec loc decls bindings
+        generate_c_local_ownership_entry_inj
+          ~contains_user_spec
+          ~for_loop_addr_syms:[]
+          loc
+          decls
+          bindings
       in
       let injs' =
         List.map
@@ -577,13 +620,53 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
              A.{ node = A.AilSwhile (_, s, _); _ }
            ] as ss) ) ->
       if is_forloop then (
+        (* A for loop's variables are out of scope after the loop, so are unregistered via pointers *)
+        let for_loop_vars =
+          List.filter_map
+            (fun (sym, _) ->
+               let _, ((_, _, is_register), _, _, ctype) = find_binding bs sym in
+               if is_register then None else Some (sym, ctype))
+            decls
+        in
+        let for_loop_addr_syms =
+          List.map
+            (fun (sym, _) ->
+               (sym, Sym.fresh ("cn_for_loop_" ^ Pp.plain (Sym.pp (Sym.fresh_anon ())))))
+            for_loop_vars
+        in
         let entry_injs =
-          generate_c_local_ownership_entry_inj ~contains_user_spec decl_loc decls bs
+          generate_c_local_ownership_entry_inj
+            ~contains_user_spec
+            ~for_loop_addr_syms
+            decl_loc
+            decls
+            bs
+        in
+        let for_loop_addr_bs, for_loop_addr_decls =
+          List.split
+            (List.map
+               (fun (_, addr_sym) -> generate_c_for_loop_addr_decl addr_sym)
+               for_loop_addr_syms)
+        in
+        let for_loop_exit_stats =
+          List.map2
+            (fun (_, ctype) (_, addr_sym) ->
+               generate_c_ownership_exit (A.AilEident addr_sym) ctype)
+            for_loop_vars
+            for_loop_addr_syms
+        in
+        let for_loop_injs =
+          [ (get_start_loc loc, for_loop_addr_bs, for_loop_addr_decls);
+            (get_end_loc loc, [], for_loop_exit_stats)
+          ]
         in
         let injs' = aux_stmt [] s in
         (* TODO: Register variables that couldn't be registered yet (e.g. list initialisers, uninitialised declared vars). Currently thrown away by not returning entry_injs.post_decl_injs *)
         concat_block_local_injs
-          [ ret_local_entry_injs entry_injs.entry_register_injs; injs' ])
+          [ ret_standard_injs for_loop_injs;
+            ret_local_entry_injs entry_injs.entry_register_injs;
+            injs'
+          ])
       else
         gen_standard_block_injs (bs, ss) aux_stmt loc
     | AilSblock (bs, ss) -> gen_standard_block_injs (bs, ss) aux_stmt loc

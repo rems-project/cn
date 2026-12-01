@@ -353,11 +353,15 @@ let gen_single_stat_control_flow_injs statement =
   in
   let is_relevant_single_stat s =
     (* Only brace at points where a mapping or unmapping statement might have been injected, directly before or after *)
-    let is_single_stat_with_existing_inj A.{ node = s_; _ } =
+    let is_single_stat_with_existing_inj A.{ node = s_; desug_info; _ } =
       match s_ with
       | AilSreturn _ | AilSreturnVoid | AilSgoto _ (* covers continue as well *)
       | AilSbreak ->
         true
+      (* A for loop that declares variable(s) *)
+      | AilSblock (_, [ A.{ node = AilSdeclaration _; _ }; A.{ node = AilSwhile _; _ } ])
+        ->
+        (match desug_info.desug_case with Some Desug_forloop -> true | _ -> false)
       (* Check that label is an actual label from the source, and not one introduced in the Cerberus pipeline. *)
       | AilSlabel (_, _, label_annot_opt) -> Option.is_none label_annot_opt
       | _ -> false
@@ -418,7 +422,8 @@ let gen_single_stat_control_flow_injs statement =
       List.concat injs
   and aux_stmt (A.{ node = s_; _ } as stmt) =
     let is_forloop_body A.{ desug_info; _ } = desug_info.is_forloop_body in
-    (if is_forloop_body stmt then
+    (* Special-case bracing for single-statement bodies of for loops *)
+    (if is_forloop_body stmt && is_relevant_single_stat stmt then
        fun z -> gen_curly_braces_inj stmt.loc @ z
      else
        Fun.id)
@@ -450,9 +455,16 @@ let gen_single_stat_control_flow_injs statement =
              aux_stmt s
          in
          inj_e @ inj_s
-       | AilScase (_, (A.{ loc; _ } as s)) | AilScase_rangeGNU (_, _, (A.{ loc; _ } as s))
-         ->
+       | AilScase (_, (A.{ loc; _ } as s))
+       | AilScase_rangeGNU (_, _, (A.{ loc; _ } as s))
+       | AilSdefault (A.{ loc; _ } as s) ->
          if is_relevant_single_stat s then
+           gen_curly_braces_inj loc @ aux_stmt s
+         else
+           aux_stmt s
+       | AilSlabel (_, (A.{ loc; _ } as s), label_annot_opt) ->
+         let is_real_c_label = Option.is_none label_annot_opt in
+         if is_real_c_label && is_relevant_single_stat s then
            gen_curly_braces_inj loc @ aux_stmt s
          else
            aux_stmt s
@@ -463,7 +475,6 @@ let gen_single_stat_control_flow_injs statement =
              xs
          in
          List.concat injs
-       | AilSlabel (_, s, _) | AilSdefault s -> aux_stmt s
        | AilSreturn e | AilSexpr e | AilSreg_store (_, e) -> aux_expr e
        | AilSgoto _ | AilScontinue | AilSbreak | AilSskip | AilSreturnVoid | AilSpar _
        | AilSmarker _ | AilSasm _ ->
