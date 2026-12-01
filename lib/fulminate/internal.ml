@@ -50,7 +50,7 @@ let generate_stack_local_var_inj_strs
       fn_sym
       (sigm : _ CF.AilSyntax.sigma)
   =
-  let fn_ownership_stats_opt, (block_ownership_injs, gcc_injs, local_entry_injs) =
+  let fn_ownership_stats_opt, (block_local_injs : OE.block_local_injs) =
     OE.get_c_fn_local_ownership_checking_injs ~contains_user_spec cerb_conf fn_sym sigm
   in
   let (entry_ownership_str, exit_ownership_str), block_ownership_injs =
@@ -58,7 +58,7 @@ let generate_stack_local_var_inj_strs
     | Some (entry_ownership_bs_and_ss, exit_ownership_bs_and_ss) ->
       let entry_ownership_str = generate_ail_stat_strs entry_ownership_bs_and_ss in
       let exit_ownership_str = generate_ail_stat_strs exit_ownership_bs_and_ss in
-      ((entry_ownership_str, exit_ownership_str), block_ownership_injs)
+      ((entry_ownership_str, exit_ownership_str), block_local_injs.standard_injs)
     | None -> (([], []), [])
   in
   let rec get_return_and_non_return_injs return_ownership_stmts block_ownership_stmts
@@ -97,7 +97,7 @@ let generate_stack_local_var_inj_strs
              CF.Pp_ail.(with_executable_spec (pp_ctype C.no_qualifiers) ctype)
          in
          (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
-      gcc_injs
+      block_local_injs.gcc_stat_as_expr_injs
   in
   (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
   let local_entry_strs =
@@ -124,11 +124,40 @@ let generate_stack_local_var_inj_strs
              [ "(" ^ String.concat ", " entry_register_fcall_strs ^ ", " ^ cast_start ] );
            (get_end_loc inj.initialiser_loc, [ cast_end ^ ")" ])
          ])
-      local_entry_injs
+      block_local_injs.local_entry_injs
+  in
+  (* for (int i = 0; ..) { .. }
+     ->
+     {
+       const volatile void* cn_for_loop_N = 0;
+       cn_pointer i_addr_cn;
+       for (int i = (c_add_to_ghost_state(&i, sizeof(int), get_cn_stack_depth()),
+                     cn_for_loop_N = &i,
+                     i_addr_cn = convert_to_cn_pointer(&i),
+                     0); ..) { .. }
+       c_remove_from_ghost_state(cn_for_loop_N, sizeof(int));
+     }
+     with the braces and i_addr_cn only in functions with a spec *)
+  let for_loop_strs =
+    (* With a spec, <sym>_addr_cn is declared before the loop. Its name is fixed, so the loop is braced to stop two loops over the same variable in the same scope redeclaring it *)
+    let open_brace, close_brace =
+      if contains_user_spec then ([ "{" ], [ "}" ]) else ([], [])
+    in
+    List.concat_map
+      (fun (inj : OE.for_loop_inj_info) ->
+         [ ( get_start_loc inj.for_loop_loc,
+             (* Declare ghost variables *)
+             open_brace @ generate_ail_stat_strs inj.for_loop_entry_bs_and_ss );
+           ( get_end_loc inj.for_loop_loc,
+             (* Unmap from ghost state *)
+             generate_ail_stat_strs ([], inj.for_loop_exit_ss) @ close_brace )
+         ])
+      block_local_injs.for_loop_injs
   in
   { entry_ownership_str;
     exit_ownership_str;
-    block_ownership_stmts = block_ownership_stmts @ gcc_strs @ local_entry_strs;
+    block_ownership_stmts =
+      block_ownership_stmts @ gcc_strs @ local_entry_strs @ for_loop_strs;
     return_ownership_stmts
   }
 

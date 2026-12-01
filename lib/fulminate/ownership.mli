@@ -23,6 +23,19 @@ type entry_register_inj =
     cast_ctype : Ctype.ctype option
   }
 
+type for_loop_inj_info =
+  { for_loop_loc : Cerb_location.t;
+    for_loop_entry_bs_and_ss : ail_bindings_and_statements;
+    for_loop_exit_ss : GenTypes.genTypeCategory AilSyntax.statement_ list
+  }
+
+type block_local_injs =
+  { standard_injs : ownership_injection list;
+    gcc_stat_as_expr_injs : (Cerb_location.t * (Ctype.ctype * Sym.t)) list;
+    local_entry_injs : entry_register_inj list;
+    for_loop_injs : for_loop_inj_info list
+  }
+
 val cn_stack_depth_incr_sym : Sym.t
 
 val cn_stack_depth_decr_sym : Sym.t
@@ -57,6 +70,4 @@ val get_c_fn_local_ownership_checking_injs
    * GenTypes.genTypeCategory AilSyntax.statement_ list)
   * ('b list * GenTypes.genTypeCategory AilSyntax.statement_ list))
     option
-  * (ownership_injection list
-    * (Cerb_location.t * (Ctype.ctype * Sym.t)) list
-    * entry_register_inj list)
+  * block_local_injs
