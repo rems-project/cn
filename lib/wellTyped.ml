@@ -1986,7 +1986,6 @@ module BaseTyping = struct
           let@ pe1 = check_pexpr CType pe1 in
           let@ pe2 = check_pexpr CType pe2 in
           return (BT.Bool, PEare_compatible (pe1, pe2))
-        | PEconstrained _ -> todo ()
         | PEunion (_tag, _member, _pe) ->
           failwith "todo: PEunion is being changed in Core"
         | PEmemberof (tag, member, pe) ->

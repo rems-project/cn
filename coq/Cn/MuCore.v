@@ -65,18 +65,6 @@ Inductive polarity : Type :=
   | Pos : polarity  (* Positive polarity *)
   | Neg : polarity. (* Negative polarity *)
 
-Inductive mem_constraint (A : Type) : Type :=
-  | MC_empty : mem_constraint A
-  | MC_eq : A -> A -> mem_constraint A
-  | MC_le : A -> A -> mem_constraint A
-  | MC_lt : A -> A -> mem_constraint A
-  | MC_in_device : A -> mem_constraint A
-  | MC_or : mem_constraint A -> mem_constraint A -> mem_constraint A
-  | MC_conj : list (mem_constraint A) -> mem_constraint A
-  | MC_not : mem_constraint A -> mem_constraint A.
-
-Definition mem_iv_constraint := mem_constraint Mem.integer_value.
-
 (* Binary operators *)
 Inductive binop : Type :=
   | OpAdd : binop    (* Addition *)
@@ -184,7 +172,6 @@ Inductive m_kill_kind : Type :=
 Inductive pexpr_ (TY: Type) : Type :=
   | PEsym : Sym.t -> pexpr_ TY
   | PEval : value TY -> pexpr_ TY 
-  | PEconstrained : list (mem_iv_constraint * pexpr TY) -> pexpr_ TY
   | PEctor : ctor -> list (pexpr TY) -> pexpr_ TY
   | PEbitwise_unop : bw_unop -> pexpr TY -> pexpr_ TY
   | PEbitwise_binop : bw_binop -> pexpr TY -> pexpr TY -> pexpr_ TY

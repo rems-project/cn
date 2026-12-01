@@ -149,7 +149,6 @@ let rec check_mem_value (loc : Locations.t) ~(expect : BT.t) (mem : mem_value) :
     (fun ct ->
        let@ () = WellTyped.check_ct loc (Sctypes.of_ctype_unsafe loc ct) in
        fail (fun _ -> { loc; msg = Unspecified ct }))
-    (fun _ _ -> unsupported loc !^"infer_mem_value: concurrent read case")
     (fun ity iv ->
        let@ () = WellTyped.check_ct loc (Integer ity) in
        let bt = Memory.bt_of_sct (Integer ity) in
@@ -569,7 +568,6 @@ let rec check_pexpr path_cs (pe : BT.t Mu.pexpr) : T.t m =
   | PEval v ->
     let@ () = WellTyped.ensure_base_type loc ~expect (Mu.bt_of_value v) in
     check_value loc v
-  | PEconstrained _ -> Cerb_diagnostic.fatal "todo: PEconstrained"
   | PEctor (ctor, pes) ->
     let open Cerb_frontend.Core in
     (match (ctor, pes) with
