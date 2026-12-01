@@ -45,7 +45,8 @@ let c_remove_ownership_fn_sym = Sym.fresh "c_remove_from_ghost_state"
    let c_declare_init_and_map_local_sym = Sym.fresh "c_declare_init_and_map_local"
 *)
 
-let generate_c_local_cn_addr_var sym =
+(* <sym>_addr_cn, its binding, and convert_to_cn_pointer(&<sym>) *)
+let generate_c_local_cn_addr sym =
   (* Hardcoding parts of cn_to_ail_base_type to prevent circular dependency between
       this module and Cn_internal_to_ail, which includes Ownership already. *)
   let cn_addr_sym = generate_sym_with_suffix ~suffix:"_addr_cn" sym in
@@ -56,7 +57,12 @@ let generate_c_local_cn_addr_var sym =
   let addr_of_sym = mk_expr A.(AilEunary (Address, mk_expr (AilEident sym))) in
   let fcall_sym = Sym.fresh "convert_to_cn_pointer" in
   let conversion_fcall = A.(AilEcall (mk_expr (AilEident fcall_sym), [ addr_of_sym ])) in
-  let decl = A.(AilSdeclaration [ (cn_addr_sym, Some (mk_expr conversion_fcall)) ]) in
+  (cn_addr_sym, binding, mk_expr conversion_fcall)
+
+
+let generate_c_local_cn_addr_var sym =
+  let cn_addr_sym, binding, conversion_fcall = generate_c_local_cn_addr sym in
+  let decl = A.(AilSdeclaration [ (cn_addr_sym, Some conversion_fcall) ]) in
   (binding, decl)
 
 
@@ -126,6 +132,12 @@ let generate_c_for_loop_addr_assign (for_loop_addr_sym, local_sym) =
   mk_expr A.(AilEassign (mk_expr (AilEident for_loop_addr_sym), local_addr))
 
 
+(* <sym>_addr_cn = convert_to_cn_pointer(&<sym>) *)
+let generate_c_for_loop_cn_addr_assign sym =
+  let cn_addr_sym, _, conversion_fcall = generate_c_local_cn_addr sym in
+  mk_expr A.(AilEassign (mk_expr (AilEident cn_addr_sym), conversion_fcall))
+
+
 let generate_c_local_ownership_entry_inj
       ~contains_user_spec
       ~for_loop_addr_syms
@@ -159,9 +171,16 @@ let generate_c_local_ownership_entry_inj
                     in
                     match List.assoc_opt Sym.equal sym for_loop_addr_syms with
                     | Some for_loop_addr_sym ->
-                      [ entry_fcall;
+                      let addr_assign =
                         generate_c_for_loop_addr_assign (for_loop_addr_sym, sym)
-                      ]
+                      in
+                      if contains_user_spec then
+                        [ entry_fcall;
+                          addr_assign;
+                          generate_c_for_loop_cn_addr_assign sym
+                        ]
+                      else
+                        [ entry_fcall; addr_assign ]
                     | None -> [ entry_fcall ])
                  unregistered
              in
@@ -435,29 +454,50 @@ let get_c_control_flow_ownership_injs stat =
   get_c_control_flow_ownership_injs_aux [] [] [] [] stat
 
 
+(* Statements to inject before and after a for loop that declares variable(s) *)
+type for_loop_inj_info =
+  { for_loop_loc : Cerb_location.t;
+    for_loop_entry_bs_and_ss : ail_bindings_and_statements;
+    for_loop_exit_ss : CF.GenTypes.genTypeCategory A.statement_ list
+  }
+
 type block_local_injs =
-  { standard_injs :
-      (Cerb_location.t * A.bindings * CF.GenTypes.genTypeCategory A.statement_ list) list;
+  { standard_injs : ownership_injection list;
     gcc_stat_as_expr_injs : (Cerb_location.t * (C.ctype * Sym.t)) list;
     (* One special injection needed for GCC-stats-as-exprs -- create ghost variable for 'returning' value of stat-expr *)
-    local_entry_injs : entry_register_inj list
+    local_entry_injs : entry_register_inj list;
+    for_loop_injs : for_loop_inj_info list
   }
 
 let empty_block_local_injs =
-  { standard_injs = []; gcc_stat_as_expr_injs = []; local_entry_injs = [] }
+  { standard_injs = [];
+    gcc_stat_as_expr_injs = [];
+    local_entry_injs = [];
+    for_loop_injs = []
+  }
 
 
 (* Most common case - no injections for GCC stats-as-exprs *)
-let ret_standard_injs injs = { empty_block_local_injs with standard_injs = injs }
+let ret_standard_injs injs =
+  let standard_injs =
+    List.map
+      (fun (loc, bs, ss) -> { loc; bs_and_ss = (bs, ss); injection_kind = NonReturnInj })
+      injs
+  in
+  { empty_block_local_injs with standard_injs }
+
 
 let ret_gcc_injs injs = { empty_block_local_injs with gcc_stat_as_expr_injs = injs }
 
 let ret_local_entry_injs injs = { empty_block_local_injs with local_entry_injs = injs }
 
+let ret_for_loop_injs injs = { empty_block_local_injs with for_loop_injs = injs }
+
 let concat_block_local_injs injs =
   { standard_injs = List.concat_map (fun injs -> injs.standard_injs) injs;
     gcc_stat_as_expr_injs = List.concat_map (fun injs -> injs.gcc_stat_as_expr_injs) injs;
-    local_entry_injs = List.concat_map (fun injs -> injs.local_entry_injs) injs
+    local_entry_injs = List.concat_map (fun injs -> injs.local_entry_injs) injs;
+    for_loop_injs = List.concat_map (fun injs -> injs.for_loop_injs) injs
   }
 
 
@@ -642,11 +682,23 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
             decls
             bs
         in
+        (* <sym>_addr_cn is declared before the loop too, and set inside the initialiser *)
+        let cn_addr_bs_and_decls =
+          if contains_user_spec then
+            List.map
+              (fun (sym, _) ->
+                 let cn_addr_sym, binding, _ = generate_c_local_cn_addr sym in
+                 (binding, A.(AilSdeclaration [ (cn_addr_sym, None) ])))
+              for_loop_vars
+          else
+            []
+        in
         let for_loop_addr_bs, for_loop_addr_decls =
           List.split
             (List.map
                (fun (_, addr_sym) -> generate_c_for_loop_addr_decl addr_sym)
-               for_loop_addr_syms)
+               for_loop_addr_syms
+             @ cn_addr_bs_and_decls)
         in
         let for_loop_exit_stats =
           List.map2
@@ -655,16 +707,17 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
             for_loop_vars
             for_loop_addr_syms
         in
-        let for_loop_injs =
-          [ (get_start_loc loc, for_loop_addr_bs, for_loop_addr_decls);
-            (get_end_loc loc, [], for_loop_exit_stats)
-          ]
+        let for_loop_inj_info =
+          { for_loop_loc = loc;
+            for_loop_entry_bs_and_ss = (for_loop_addr_bs, for_loop_addr_decls);
+            for_loop_exit_ss = for_loop_exit_stats
+          }
         in
         let injs' = aux_stmt [] s in
         (* TODO: Register variables that couldn't be registered yet (e.g. list initialisers, uninitialised declared vars). Currently thrown away by not returning entry_injs.post_decl_injs *)
         concat_block_local_injs
-          [ ret_standard_injs for_loop_injs;
-            ret_local_entry_injs entry_injs.entry_register_injs;
+          [ ret_local_entry_injs entry_injs.entry_register_injs;
+            ret_for_loop_injs [ for_loop_inj_info ];
             injs'
           ])
       else
@@ -691,13 +744,7 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
 
 
 let get_c_block_entry_exit_injs ~contains_user_spec cerb_conf stat =
-  let injs = get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf [] stat in
-  let standard_injs =
-    List.map
-      (fun (loc, bs, ss) -> { loc; bs_and_ss = (bs, ss); injection_kind = NonReturnInj })
-      injs.standard_injs
-  in
-  (standard_injs, injs.gcc_stat_as_expr_injs, injs.local_entry_injs)
+  get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf [] stat
 
 
 let rec remove_duplicates ds = function
@@ -715,11 +762,11 @@ let rec remove_duplicates ds = function
 
 
 let get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf statement =
-  let injs, gcc_injs, local_entry_injs =
+  let block_local_injs =
     get_c_block_entry_exit_injs ~contains_user_spec cerb_conf statement
   in
   let injs' = get_c_control_flow_ownership_injs statement in
-  let injs = injs @ injs' in
+  let injs = block_local_injs.standard_injs @ injs' in
   let locs = List.map (fun o_inj -> o_inj.loc) injs in
   let locs = remove_duplicates [] locs in
   let rec combine_injs_over_location loc = function
@@ -754,7 +801,7 @@ let get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf stat
          })
       locs
   in
-  (combined_injs, gcc_injs, local_entry_injs)
+  { block_local_injs with standard_injs = combined_injs }
 
 
 let get_c_fn_local_ownership_checking_injs
@@ -778,4 +825,4 @@ let get_c_fn_local_ownership_checking_injs
       get_c_block_local_ownership_checking_injs ~contains_user_spec cerb_conf fn_body
     in
     (Some ownership_stats_pair, block_injs)
-  | _, _ -> (None, ([], [], []))
+  | _, _ -> (None, empty_block_local_injs)
