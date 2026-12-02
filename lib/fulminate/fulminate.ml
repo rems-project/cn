@@ -780,10 +780,11 @@ let main
         (acc, xs, p, s)
       | x :: xs -> look_for_closing_parenthesis par (x :: acc) xs
     in
+    let open Source_injection in
     let rec aux acc = function
       | [] -> acc
       (* an erased region is not a bracket *)
-      | ((_, [ "" ]) as x) :: xs -> aux ((Source_injection.Normal 0, x) :: acc) xs
+      | ((_, [ "" ]) as x) :: xs -> aux ((Normal 0, x) :: acc) xs
       | (p, strs) :: xs ->
         let par, static_prec =
           if List.equal String.equal strs [ "{" ] then ('}', 1) else (')', 0)
@@ -794,7 +795,6 @@ let main
           | Some (start_pos, _) -> start_pos
           | _ -> failwith "error"
         in
-        let open Source_injection in
         (*  ')': 1, '(': 2, '{': 3 *)
         let a =
           if static_prec = 1 then
