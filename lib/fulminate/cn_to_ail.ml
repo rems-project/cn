@@ -964,6 +964,17 @@ let is_sym_obj_address sym =
 
 let is_sym_c_function_symbol env sym = Sym.Set.mem sym env.funs
 
+(* Filter out multi-dimensional arrays from CN struct mirrors.
+   TODO: support multi-dimensional array members in specs *)
+let cn_struct_members members =
+  List.filter
+    (fun (_, (_, _, _, ctype)) ->
+       match Sctypes.of_ctype ctype with
+       | Some (Sctypes.Array (Sctypes.Array _, _)) -> false
+       | _ -> true)
+    members
+
+
 let rec cn_to_ail_expr_aux
   : type a. env -> spec_mode:spec_mode option -> TN.t -> a dest -> a
   =
@@ -1155,6 +1166,7 @@ let rec cn_to_ail_expr_aux
     in
     (match tag_def with
      | C.StructDef (members, _) ->
+       let members = cn_struct_members members in
        let b1, s1, e1 = cn_to_ail_expr_aux env ~spec_mode struct_term PassBack in
        let b2, s2, e2 = cn_to_ail_expr_aux env ~spec_mode new_val PassBack in
        let res_sym = Sym.fresh_anon () in
@@ -2151,6 +2163,7 @@ let generate_struct_equality_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = if is_record then sym else generate_sym_with_suffix ~suffix:"_cn" sym in
     let cn_struct_ctype = mk_ctype C.(Struct cn_sym) in
     let cn_struct_ptr_ctype = mk_ctype C.(Pointer (C.no_qualifiers, cn_struct_ctype)) in
@@ -2247,6 +2260,7 @@ let generate_struct_default_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = if is_record then sym else generate_sym_with_suffix ~suffix:"_cn" sym in
     let fn_str = "default_struct_" ^ Sym.pp_string cn_sym in
     let cn_struct_ctype = C.(Struct cn_sym) in
@@ -2345,6 +2359,7 @@ let generate_struct_conversion_to_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let cn_struct_ctype = C.(Struct cn_sym) in
     let fn_sym = Sym.fresh (Option.get (get_conversion_to_fn_str (BT.Struct sym))) in
@@ -2418,6 +2433,7 @@ let generate_struct_conversion_from_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let struct_ctype = mk_ctype C.(Struct sym) in
     let fn_sym = Sym.fresh (Option.get (get_conversion_from_fn_str (BT.Struct sym))) in
@@ -2653,6 +2669,7 @@ let cn_to_ail_struct ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
   =
   match tag_def with
   | C.StructDef (members, opt) ->
+    let members = cn_struct_members members in
     let cn_struct_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let new_members =
       List.map
