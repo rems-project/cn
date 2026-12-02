@@ -2,9 +2,9 @@ open Cerb_frontend
 
 type precedence =
   | Normal of int
-  (* Cartesian (sign, x, y): ordered in (reverse if sign is true) lexicographic
-    order (larger x/y ==> smaller in ordering, i.e. higher precedence, and vice
-  versa) *)
+  (* Cartesian (is_opener, x, y): openers before closers; among openers, and among
+    closers, in reverse lexicographic order of (x, y). An opener carries the position
+    of its closer, a closer the position of its opener *)
   | Cartesian of (bool * int * int)
 
 type 'a cn_injection =

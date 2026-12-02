@@ -3,6 +3,7 @@ open Cerb_frontend
 type executable_spec =
   { pre_post : (Symbol.sym * (string list * string list)) list;
     in_stmt : (Cerb_location.t * string list) list;
+    in_decl : (Cerb_location.t * string list) list;
     returns :
       (Cerb_location.t
       * (GenTypes.genTypeCategory AilSyntax.expression option * string list))

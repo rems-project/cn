@@ -786,11 +786,13 @@ let main
           if List.equal String.equal strs [ "{" ] then ('}', 1) else (')', 0)
         in
         let injs, xs, p', closing_expr = look_for_closing_parenthesis par [] xs in
-        let pos_x, pos_y =
-          match Cerb_location.to_cartesian_user p' with
+        let start_pos p =
+          match Cerb_location.to_cartesian_user p with
           | Some (start_pos, _) -> start_pos
           | _ -> failwith "error"
         in
+        let pos_x, pos_y = start_pos p' in
+        let open_x, open_y = start_pos p in
         let open Source_injection in
         (*  ')': 1, '(': 2, '{': 3 *)
         let a =
@@ -800,7 +802,7 @@ let main
             (Cartesian (true, pos_x, pos_y), (p, strs))
         in
         let cs = give_precedence_map (Normal 0) injs in
-        let b = (Cartesian (false, pos_x, pos_y), (p', [ closing_expr ])) in
+        let b = (Cartesian (false, open_x, open_y), (p', [ closing_expr ])) in
         let cs' = a :: b :: cs in
         aux (cs' @ acc) xs
     in
@@ -811,6 +813,7 @@ let main
     give_parenthesis_aware_precedence_map
       (get_c_control_flow_extra_curly_braces filtered_sigm)
     @ give_precedence_map bot executable_spec.in_stmt
+    @ give_parenthesis_aware_precedence_map executable_spec.in_decl
     @ give_parenthesis_aware_precedence_map accesses_stmt_injs
     @ give_precedence_map bot toplevel_injections
     @ give_precedence_map bot tag_def_injs

@@ -86,11 +86,12 @@ let compare_precedence p1 p2 =
   | Cartesian _, Normal _ -> 1
   | Cartesian (true, _, _), Cartesian (false, _, _) -> -1
   | Cartesian (false, _, _), Cartesian (true, _, _) -> 1
-  | Cartesian (s, x1, y1), Cartesian (_, x2, y2) ->
-    let coef = if s then -1 else 1 in
+  (* An opener carries the position of its closer: the one that closes last comes first.
+     A closer carries the position of its opener: the one that was opened last comes first. *)
+  | Cartesian (_, x1, y1), Cartesian (_, x2, y2) ->
     let cmp = Stdlib.compare x1 x2 in
     let r = if cmp = 0 then Stdlib.compare y1 y2 else cmp in
-    coef * r
+    -r
 
 
 let ident_of_line str =
