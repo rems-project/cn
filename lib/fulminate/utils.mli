@@ -70,3 +70,5 @@ val separate_decls_and_assigns
   :  GenTypes.genTypeCategory AilSyntax.statement_ list ->
   GenTypes.genTypeCategory AilSyntax.statement_ list
   * GenTypes.genTypeCategory AilSyntax.statement_ list
+
+val fnv1a_hash : string -> int

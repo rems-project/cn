@@ -3829,10 +3829,18 @@ let cn_to_ail_ghost_enum spec_bts ghost_argss =
     { attr_ns = None; attr_id = Id.make here "enum"; attr_args = [] }
   in
   let attrs = CF.Annot.Attrs [ attr ] in
+  (* A tag has the same value in every instrumented file: a hash of its name *)
+  let values = List.map (fun id -> fnv1a_hash (Id.get_string id)) enum_member_ids in
+  if List.length (List.sort_uniq Int.compare values) <> List.length values then
+    failwith "Two ghost argument tags have the same value";
   let enum_members =
-    List.map
-      (fun id -> (id, (empty_attributes, None, C.no_qualifiers, mk_ctype C.Void)))
+    List.map2
+      (fun id v ->
+         (* Hacky way to initialise enum values in definition *)
+         ( Id.make here (Printf.sprintf "%s = %d" (Id.get_string id) v),
+           (empty_attributes, None, C.no_qualifiers, mk_ctype C.Void) ))
       enum_member_ids
+      values
   in
   let enum_tag_definition = C.(UnionDef enum_members) in
   (cn_ghost_enum_sym, (Cerb_location.unknown, attrs, enum_tag_definition))
