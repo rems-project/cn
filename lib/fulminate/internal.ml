@@ -562,8 +562,39 @@ let generate_ghost_enum prog5 =
   doc_to_pretty_string doc
 
 
+(* The definitions are printed above the program, where its enumerations are not yet
+   defined, and Ail keeps no definition of an enumeration to print. So a member of
+   enumerated type is printed with the integer type it is compatible with *)
+let enum_members_as_integers ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
+  : A.sigma_tag_definition
+  =
+  let rec aux (C.Ctype (annots, ctype_) as ctype) =
+    match ctype_ with
+    | C.Basic (Integer (Enum enum_sym)) ->
+      let ity = (CF.Ocaml_implementation.get ()).typeof_enum enum_sym in
+      C.Ctype (annots, Basic (Integer ity))
+    | Array (elem_ctype, n) -> C.Ctype (annots, Array (aux elem_ctype, n))
+    | Pointer (qs, ctype') -> C.Ctype (annots, Pointer (qs, aux ctype'))
+    | Function ((ret_qs, ret_ctype), params, is_variadic) ->
+      let params =
+        List.map (fun (qs, ctype', is_register) -> (qs, aux ctype', is_register)) params
+      in
+      C.Ctype (annots, Function ((ret_qs, aux ret_ctype), params, is_variadic))
+    | _ -> ctype
+  in
+  let member (id, (attrs, align, qs, ctype)) = (id, (attrs, align, qs, aux ctype)) in
+  let tag_def =
+    match tag_def with
+    | C.StructDef (members, flexible_array_member) ->
+      C.StructDef (List.map member members, flexible_array_member)
+    | UnionDef members -> UnionDef (List.map member members)
+  in
+  (sym, (loc, attrs, tag_def))
+
+
 let generate_c_tag_def_strs c_structs =
-  "\n/* ORIGINAL C STRUCTS AND UNIONS */\n\n" ^ generate_str_from_ail_structs c_structs
+  "\n/* ORIGINAL C STRUCTS AND UNIONS */\n\n"
+  ^ generate_str_from_ail_structs (List.map enum_members_as_integers c_structs)
 
 
 let generate_c_tag_decl_strs c_structs =
