@@ -2402,6 +2402,16 @@ let generate_struct_conversion_to_function
   | C.UnionDef _ -> []
 
 
+(* Members are initialised rather than assigned, because const members cannot be
+   assigned:
+   struct s { const int c; int a[2]; };
+   ->
+   static struct s convert_from_struct_s_cn(struct s_cn* s)
+   {
+     struct s __cn_res = (struct s){ .c = convert_from_cn_integer(s->c) };
+     convert_from_cn_map(__cn_res.a, s->a, cn_integer, 2);
+     return __cn_res;
+   } *)
 let generate_struct_conversion_from_function
       ((sym, (_loc, _attrs, tag_def)) : A.sigma_tag_definition)
   : (A.sigma_declaration * 'a A.sigma_function_definition) list
@@ -2420,40 +2430,51 @@ let generate_struct_conversion_from_function
     (* Function body *)
     let res_sym = Sym.fresh "__cn_res" in
     let res_binding = create_binding res_sym struct_ctype in
-    let res_assign = A.(AilSdeclaration [ (res_sym, None) ]) in
-    let generate_member_assignment (id, (_, _, _, ctype)) =
+    (* A member is given its value in the initialiser, as a const member cannot be
+       assigned. Any array member is filled in afterwards *)
+    let generate_member_initialiser (id, (_, _, _, ctype)) =
       let rhs = A.(AilEmemberofptr (mk_expr (AilEident param_sym), id)) in
       let sct_opt = Sctypes.of_ctype ctype in
       let sct =
         match sct_opt with Some t -> t | None -> failwith (__LOC__ ^ "Bad sctype")
       in
       let bt = Memory.bt_of_sct sct in
-      let lhs = A.(AilEmemberof (mk_expr (AilEident res_sym), id)) in
       match (bt, sct) with
       | BT.Map (_k_bt, v_bt), Sctypes.Array (_v_sct, Some sz) ->
+        let lhs = A.(AilEmemberof (mk_expr (AilEident res_sym), id)) in
         let lhs = transform_if_union (bt, sct) lhs in
-        A.(
-          AilSexpr
-            (mk_expr
-               (AilEcall
-                  ( mk_expr
-                      (AilEident (Sym.fresh (Option.get (get_conversion_from_fn_str bt)))),
-                    List.map
-                      mk_expr
-                      [ lhs;
-                        rhs;
-                        AilEident
-                          (Sym.fresh
-                             (Option.get (get_underscored_typedef_string_from_bt v_bt)));
-                        AilEconst
-                          (ConstantInteger (IConstant (Z.of_int sz, Decimal, None)))
-                      ] ))))
+        ( None,
+          Some
+            A.(
+              AilSexpr
+                (mk_expr
+                   (AilEcall
+                      ( mk_expr
+                          (AilEident
+                             (Sym.fresh (Option.get (get_conversion_from_fn_str bt)))),
+                        List.map
+                          mk_expr
+                          [ lhs;
+                            rhs;
+                            AilEident
+                              (Sym.fresh
+                                 (Option.get
+                                    (get_underscored_typedef_string_from_bt v_bt)));
+                            AilEconst
+                              (ConstantInteger (IConstant (Z.of_int sz, Decimal, None)))
+                          ] )))) )
       | BT.Map _, _ -> failwith "unsupported map types"
-      | _ ->
-        let rhs = wrap_with_convert_from ~sct rhs bt in
-        A.(AilSexpr (mk_expr (AilEassign (mk_expr lhs, mk_expr rhs))))
+      | _ -> (Some (id, Some (mk_expr (wrap_with_convert_from ~sct rhs bt))), None)
     in
-    let member_assignments = List.map generate_member_assignment members in
+    let initialisers_and_assignments = List.map generate_member_initialiser members in
+    let member_initialisers = List.filter_map fst initialisers_and_assignments in
+    let array_member_assignments = List.filter_map snd initialisers_and_assignments in
+    let res_initialiser =
+      match member_initialisers with
+      | [] -> None
+      | _ -> Some (mk_expr A.(AilEstruct (sym, member_initialisers)))
+    in
+    let res_decl = A.(AilSdeclaration [ (res_sym, res_initialiser) ]) in
     let return_stmt = A.(AilSreturn (mk_expr (AilEident res_sym))) in
     (* Generating function declaration *)
     let decl =
@@ -2476,8 +2497,9 @@ let generate_struct_conversion_from_function
             A.(
               AilSblock
                 ( [ res_binding ],
-                  List.map mk_stmt ((res_assign :: member_assignments) @ [ return_stmt ])
-                )) ) )
+                  List.map
+                    mk_stmt
+                    ((res_decl :: array_member_assignments) @ [ return_stmt ]) )) ) )
     in
     [ (decl, def) ]
   | C.UnionDef _ -> []
