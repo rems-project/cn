@@ -91,15 +91,18 @@ let generate_stack_local_var_inj_strs
   let return_ownership_stmts, block_ownership_stmts =
     get_return_and_non_return_injs [] [] block_ownership_injs
   in
-  (* <ctype> __cn_gcc_N = *)
+  (* <declaration of __cn_gcc_N> = *)
   let gcc_strs =
     List.map
       (fun (loc, (ctype, gcc_cn_ret_sym)) ->
-         let ctype_str =
+         let decl_str =
            doc_to_pretty_string
-             CF.Pp_ail.(with_executable_spec (pp_ctype C.no_qualifiers) ctype)
+             CF.Pp_ail.(
+               with_executable_spec
+                 (pp_ctype_declaration (pp_id_obj gcc_cn_ret_sym) C.no_qualifiers)
+                 ctype)
          in
-         (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
+         (loc, [ decl_str ^ " = " ]))
       block_local_injs.gcc_stat_as_expr_injs
   in
   (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
