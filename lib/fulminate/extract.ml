@@ -233,4 +233,13 @@ let ghost_args_and_their_call_locs prog5 =
     | CN_progs (_, _) -> ()
   in
   List.iter aux_expr exprs;
-  !acc
+  (* A call after a loop is in the function body and in the loop's continuation *)
+  let same_loc (loc, _) (loc', _) =
+    String.equal
+      (Cerb_location.location_to_string loc)
+      (Cerb_location.location_to_string loc')
+  in
+  List.fold_left
+    (fun calls call -> if List.exists (same_loc call) calls then calls else call :: calls)
+    []
+    !acc
