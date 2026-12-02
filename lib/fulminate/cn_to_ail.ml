@@ -3838,7 +3838,46 @@ let cn_to_ail_ghost_enum spec_bts ghost_argss =
   (cn_ghost_enum_sym, (Cerb_location.unknown, attrs, enum_tag_definition))
 
 
-let cn_to_ail_cnprog_ghost_args env ~spec_mode ghost_args =
+(* Before the call:
+     void* __cn_ghost_frame_top = top_ghost_frame();
+     push_ghost_frame(<tag>, <number of ghost arguments>);
+     add_.._arg_to_ghost_frame(<i>, <ghost argument i>);
+   After the call:
+     if (top_ghost_frame() != __cn_ghost_frame_top) cn_ghost_arg_failure();
+     __cn_ghost_ret; *)
+let cn_to_ail_cnprog_ghost_args
+      env
+      ~spec_mode
+      ~fail_if_not_popped
+      ~returns_void
+      ghost_args
+  =
+  let fcall fname = mk_expr (A.AilEcall (mk_expr (A.AilEident (Sym.fresh fname)), [])) in
+  let top_sym = Sym.fresh "__cn_ghost_frame_top" in
+  let top_store_binding =
+    create_binding top_sym (mk_ctype C.(Pointer (no_qualifiers, mk_ctype Void)))
+  in
+  let top_store_decl =
+    A.(AilSdeclaration [ (top_sym, Some (fcall "top_ghost_frame")) ])
+  in
+  let was_frame_popped_check =
+    A.AilSif
+      ( mk_expr
+          (A.AilEbinary (fcall "top_ghost_frame", A.Ne, mk_expr (A.AilEident top_sym))),
+        mk_stmt
+          (A.AilSexpr
+             (fcall
+                (if fail_if_not_popped then "cn_ghost_arg_failure" else "pop_ghost_frame"))),
+        mk_stmt A.AilSskip )
+  in
+  (* The call's value is kept in a variable while the frame is checked: none for void *)
+  let ret_sym_opt, ret_value =
+    if returns_void then
+      (None, [])
+    else (
+      let ret_sym = Sym.fresh "__cn_ghost_ret" in
+      (Some ret_sym, [ A.AilSexpr (mk_expr (A.AilEident ret_sym)) ]))
+  in
   let ghost_args_type_tag_rhs =
     ail_of_enum_member_id (gen_ghost_enum_member_id_ghost_args ghost_args)
   in
@@ -3860,24 +3899,10 @@ let cn_to_ail_cnprog_ghost_args env ~spec_mode ghost_args =
          (fun i arg -> cn_to_ail_cnprog_ghost_arg env ~spec_mode i arg)
          ghost_args)
   in
-  let dummy_expr_as_stat =
-    A.(
-      AilSexpr
-        (mk_expr
-           (AilEcast
-              ( C.no_qualifiers,
-                mk_ctype C.Void,
-                mk_expr
-                  (AilEconst (ConstantInteger (IConstant (Z.of_int 0, Decimal, None)))) ))))
-  in
-  let ail_gcc_stmt =
-    A.AilEgcc_statement
-      ( List.concat bs,
-        List.map
-          mk_stmt
-          ([ push_ghost_frame_decl ] @ List.concat ss @ [ dummy_expr_as_stat ]) )
-  in
-  ([], [ A.AilSexpr (mk_expr ail_gcc_stmt) ])
+  ( ret_sym_opt,
+    ( [ top_store_binding ] @ List.concat bs,
+      [ top_store_decl ] @ [ push_ghost_frame_decl ] @ List.concat ss ),
+    ([], [ was_frame_popped_check ] @ ret_value) )
 
 
 let cn_to_ail_statements ~without_lemma_checks env ~spec_mode (loc, cn_progs) =
@@ -4458,7 +4483,10 @@ let rec cn_to_ail_pre_post_aux
     in
     let ail_executable_spec = wrap_spec_with_fulm_on_checks ail_executable_spec in
     let ail_executable_spec =
-      if disable_ghost_arg_failure then
+      if
+        disable_ghost_arg_failure
+        || ghost_idx = 0 (* Don't pop ghost frame if function has no ghost params *)
+      then
         ail_executable_spec
       else (
         let pop_ghost_frame_decl =
@@ -4498,7 +4526,10 @@ let cn_to_ail_pre_post
         internal
     in
     let ail_executable_spec =
-      if disable_ghost_arg_failure then
+      if
+        disable_ghost_arg_failure
+        || List.is_empty ghost_bts (* Don't check frame if function has no ghost params *)
+      then
         ail_executable_spec
       else (
         let ghost_spec_sym = Sym.fresh "ghost_spec" in
