@@ -9,6 +9,7 @@ module OE = Ownership
 type executable_spec =
   { pre_post : (CF.Symbol.sym * (string list * string list)) list;
     in_stmt : (Cerb_location.t * string list) list;
+    in_decl : (Cerb_location.t * string list) list;
     returns :
       (Cerb_location.t * (CF.GenTypes.genTypeCategory A.expression option * string list))
         list
@@ -40,6 +41,7 @@ type stack_local_var_inj_info =
     exit_ownership_str : string list;
     block_ownership_stmts : (Cerb_location.t * string list) list;
     for_loop_entry_stmts : (Cerb_location.t * string list) list;
+    decl_ownership_injs : (Cerb_location.t * string list) list;
     return_ownership_stmts :
       (Cerb_location.t * (CF.GenTypes.genTypeCategory A.expression option * string list))
         list
@@ -160,9 +162,9 @@ let generate_stack_local_var_inj_strs
   in
   { entry_ownership_str;
     exit_ownership_str;
-    block_ownership_stmts =
-      block_ownership_stmts @ gcc_strs @ local_entry_strs @ for_loop_exit_stmts;
+    block_ownership_stmts = block_ownership_stmts @ gcc_strs @ for_loop_exit_stmts;
     for_loop_entry_stmts;
+    decl_ownership_injs = local_entry_strs;
     return_ownership_stmts
   }
 
@@ -341,9 +343,10 @@ let generate_c_specs_internal
   ( [ ( instrumentation.fn,
         (cn_spec_inj_info.pre_str @ entry_strs, exit_strs @ cn_spec_inj_info.post_str) )
     ],
-    stack_local_var_inj_info.for_loop_entry_stmts
-    @ cn_spec_inj_info.in_stmt_and_loop_inv_injs
-    @ stack_local_var_inj_info.block_ownership_stmts,
+    ( stack_local_var_inj_info.for_loop_entry_stmts
+      @ cn_spec_inj_info.in_stmt_and_loop_inv_injs
+      @ stack_local_var_inj_info.block_ownership_stmts,
+      stack_local_var_inj_info.decl_ownership_injs ),
     stack_local_var_inj_info.return_ownership_stmts )
 
 
@@ -415,9 +418,11 @@ let generate_c_specs
       prog5
   in
   let specs = List.map generate_c_spec instrumentation_list in
-  let pre_post, in_stmt, returns = Utils.list_split_three specs in
+  let pre_post, in_stmt_and_in_decl, returns = Utils.list_split_three specs in
+  let in_stmt, in_decl = List.split in_stmt_and_in_decl in
   { pre_post = List.concat pre_post;
     in_stmt = List.concat in_stmt;
+    in_decl = List.concat in_decl;
     returns = List.concat returns
   }
 
