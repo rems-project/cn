@@ -41,7 +41,7 @@ function exits_with_code() {
 }
 
 
-SUCCESS=$(find cn -name '*.c' \
+SUCCESS=$(find cn fulminate -name '*.c' \
     ! -name "*.error.c"  \
     ! -path '*/multifile/*' \
     ! -path '*/mutual_rec/*' \
@@ -163,7 +163,7 @@ BUGGY="\
        cn/to_from_bytes_struct.c" \
 
 # Exclude files which cause error for proof but not testing
-SHOULD_FAIL=$(find cn -name '*.error.c' \
+SHOULD_FAIL=$(find cn fulminate -name '*.error.c' \
   ! -name "merging_arrays.error.c" \
   ! -name "pointer_to_char_cast.error.c" \
   ! -name "pointer_to_unsigned_int_cast.error.c" \
