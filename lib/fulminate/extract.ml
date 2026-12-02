@@ -179,7 +179,7 @@ let ghost_args_and_their_call_locs prog5 =
   let exprs_of_mucore prog5 =
     let maybe_expr_of_label_def ld =
       match ld with
-      | To_inline _ -> None
+      | To_inline (_, _, _, _, expr) -> Some expr
       | Return _ -> None
       | Loop (_, arguments, _, _) ->
         let expr = param_of_arguments arguments in
@@ -206,7 +206,8 @@ let ghost_args_and_their_call_locs prog5 =
     List.flatten exprs
   in
   let exprs = exprs_of_mucore prog5 in
-  let acc = ref [] in
+  (* Keys are distinct by construction *)
+  let acc = ref CStatements.LocMap.empty in
   let rec aux_expr (Mucore.Expr (loc, _, _, e_)) =
     match e_ with
     | Epure _ -> ()
@@ -228,7 +229,7 @@ let ghost_args_and_their_call_locs prog5 =
       let ghost_args =
         match ghost_args_opt with Some (_, ghost_args) -> ghost_args | None -> []
       in
-      acc := (loc, returns_void, ghost_args) :: !acc
+      acc := CStatements.LocMap.add loc (returns_void, ghost_args) !acc
     | Eproc _ -> ()
     | Elet (_, _, e) -> aux_expr e
     | Eunseq es -> List.iter aux_expr es
@@ -247,4 +248,6 @@ let ghost_args_and_their_call_locs prog5 =
     | CN_progs (_, _) -> ()
   in
   List.iter aux_expr exprs;
-  !acc
+  List.map
+    (fun (loc, (returns_void, ghost_args)) -> (loc, returns_void, ghost_args))
+    (CStatements.LocMap.bindings !acc)
