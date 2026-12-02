@@ -466,14 +466,14 @@ module TagDefs = struct
 
   let tag_def_order tag_defs =
     let tag_defs_of ms =
-      let rec aux = function
-        | [] -> []
-        | (_, (_, _, _, m_ctype)) :: ms' ->
-          (match Utils.rm_ctype m_ctype with
-           | C.Struct sym | Union sym -> sym :: aux ms'
-           | _ -> aux ms')
+      (* A member that is an array of structs needs the struct's definition too *)
+      let rec tag_of ctype =
+        match Utils.rm_ctype ctype with
+        | C.Struct sym | Union sym -> Some sym
+        | Array (elem_ctype, _) -> tag_of elem_ctype
+        | _ -> None
       in
-      Sym.Set.of_list (aux ms)
+      Sym.Set.of_list (List.filter_map (fun (_, (_, _, _, m_ctype)) -> tag_of m_ctype) ms)
     in
     let graph = G.empty in
     let graph = Sym.Map.fold (fun tag _ graph -> G.add_vertex graph tag) tag_defs graph in
@@ -481,7 +481,17 @@ module TagDefs = struct
       Sym.Map.fold
         (fun tag (_, _, tag_def) graph ->
            let includes =
-             match tag_def with C.StructDef (ms, _) | C.UnionDef ms -> tag_defs_of ms
+             match tag_def with
+             | C.StructDef (ms, flexible_array_member) ->
+               (* So does a flexible array member of structs *)
+               let flexible_array_ms =
+                 match flexible_array_member with
+                 | Some (C.FlexibleArrayMember (attrs, id, qs, elem_ctype)) ->
+                   [ (id, (attrs, None, qs, C.Ctype ([], Array (elem_ctype, None)))) ]
+                 | None -> []
+               in
+               tag_defs_of (ms @ flexible_array_ms)
+             | C.UnionDef ms -> tag_defs_of ms
            in
            Sym.Set.fold (fun tag' graph -> G.add_edge graph tag tag') includes graph)
         tag_defs
