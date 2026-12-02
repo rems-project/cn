@@ -207,19 +207,38 @@ let generate_c_loop_invariants
 
 let generate_fn_call_ghost_args_injs env (prog5 : unit Mucore.file) =
   List.concat
-    (List.map
-       (fun (loc, ghost_args) ->
-          [ ( get_start_loc loc,
-              [ "(" ]
-              @ Utils.remove_last_semicolon
-                  (generate_ail_stat_strs
-                     (Cn_to_ail.cn_to_ail_cnprog_ghost_args
-                        env
-                        ~spec_mode:None
-                        ghost_args))
-              @ [ ", " ] );
-            (get_end_loc loc, [ ")" ])
-          ])
+    (List.filter_map
+       (fun (loc, returns_void, ghost_args) ->
+          (* Only push a ghost frame for calls that pass ghost arguments *)
+          if List.is_empty ghost_args then
+            None
+          else (
+            (* f(x) -> ({ <push>; __auto_type __cn_ghost_ret = f(x); <check popped>; __cn_ghost_ret; }) *)
+            let top_decl, popped_check =
+              Cn_to_ail.cn_to_ail_ghost_frame_popped_check ()
+            in
+            let ret_start, ret_end =
+              if returns_void then
+                ("", "")
+              else
+                ("__auto_type __cn_ghost_ret = ", "__cn_ghost_ret; ")
+            in
+            Some
+              [ ( get_start_loc loc,
+                  [ "({ " ]
+                  @ generate_ail_stat_strs top_decl
+                  @ generate_ail_stat_strs
+                      (Cn_to_ail.cn_to_ail_cnprog_ghost_args
+                         env
+                         ~spec_mode:None
+                         ghost_args)
+                  @ [ ret_start ] );
+                ( get_end_loc loc,
+                  [ String.concat
+                      ""
+                      ([ "; " ] @ generate_ail_stat_strs popped_check @ [ ret_end; "})" ])
+                  ] )
+              ]))
        (Extract.ghost_args_and_their_call_locs prog5))
 
 
@@ -529,7 +548,11 @@ let generate_ghost_enum prog5 =
     | L _ -> []
   in
   let bts = List.map bts_of_args_and_body args_and_body_list in
-  let _, ghost_argss = List.split (Extract.ghost_args_and_their_call_locs prog5) in
+  let ghost_argss =
+    List.map
+      (fun (_, _, ghost_args) -> ghost_args)
+      (Extract.ghost_args_and_their_call_locs prog5)
+  in
   let ail_ghost_enum = Cn_to_ail.cn_to_ail_ghost_enum bts ghost_argss in
   let doc = generate_doc_from_ail_struct ail_ghost_enum in
   doc_to_pretty_string doc

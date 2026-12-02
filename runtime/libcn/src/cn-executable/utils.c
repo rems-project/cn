@@ -983,6 +983,10 @@ int top_ghost_frame_tag(void) {
   return ghost_frame_stack_top->ghost_args_type_tag;
 }
 
+void* top_ghost_frame(void) {
+  return ghost_frame_stack_top;
+}
+
 void pop_ghost_frame(void) {
   if (ghost_frame_stack_top == NULL) {
     cn_ghost_arg_failure();

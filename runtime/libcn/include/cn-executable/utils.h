@@ -488,6 +488,7 @@ void push_ghost_frame(int tag, int size);
 void add_arg_to_ghost_frame(int i, void* ptr_to_ghost_arg);
 void* load_arg_from_ghost_frame(int i);
 int top_ghost_frame_tag(void);
+void* top_ghost_frame(void);
 void pop_ghost_frame(void);
 void free_ghost_frame_stack(void);
 void cn_ghost_arg_failure(void);

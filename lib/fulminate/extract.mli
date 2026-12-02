@@ -52,4 +52,4 @@ val args_and_body_list_of_mucore : 'a Mucore.file -> 'a Mucore.args_and_body lis
 
 val ghost_args_and_their_call_locs
   :  unit Mucore.file ->
-  (Cerb_location.t * Terms.Normal.t Cnprog.t list) list
+  (Cerb_location.t * (* returns_void *) bool * Terms.Normal.t Cnprog.t list) list

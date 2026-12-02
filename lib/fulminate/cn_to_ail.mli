@@ -277,6 +277,11 @@ val cn_to_ail_ghost_enum
   Terms.Normal.t Cnprog.t list list ->
   AilSyntax.sigma_tag_definition
 
+val cn_to_ail_ghost_frame_popped_check
+  :  unit ->
+  (AilSyntax.bindings * GenTypes.genTypeCategory AilSyntax.statement_ list)
+  * (AilSyntax.bindings * GenTypes.genTypeCategory AilSyntax.statement_ list)
+
 val cn_to_ail_cnprog_ghost_args
   :  env ->
   spec_mode:spec_mode option ->
