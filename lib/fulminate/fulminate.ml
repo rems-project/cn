@@ -772,7 +772,7 @@ let main
 
   **This function is designed specifically for memory access injections and ghost arg injections, so adding a different kind of injections may require modification.**
   *)
-  let give_parenthesis_aware_precedence_map l =
+  let give_parenthesis_aware_precedence_map ?(is_declarator_inj = false) l =
     let rec look_for_closing_parenthesis par acc = function
       | [] -> assert false
       | (p, [ s ]) :: xs when Char.equal (String.get s (String.length s - 1)) par ->
@@ -791,18 +791,20 @@ let main
           | Some (start_pos, _) -> start_pos
           | _ -> failwith "error"
         in
-        let pos_x, pos_y = start_pos p' in
-        let open_x, open_y = start_pos p in
         let open Source_injection in
         (*  ')': 1, '(': 2, '{': 3 *)
         let a =
           if static_prec = 1 then
             (Normal (-1), (p, strs))
           else
-            (Cartesian (true, pos_x, pos_y), (p, strs))
+            ( Cartesian { is_opener = true; partner_pos = start_pos p'; is_declarator_inj },
+              (p, strs) )
         in
         let cs = give_precedence_map (Normal 0) injs in
-        let b = (Cartesian (false, open_x, open_y), (p', [ closing_expr ])) in
+        let b =
+          ( Cartesian { is_opener = false; partner_pos = start_pos p; is_declarator_inj },
+            (p', [ closing_expr ]) )
+        in
         let cs' = a :: b :: cs in
         aux (cs' @ acc) xs
     in
@@ -813,7 +815,9 @@ let main
     give_parenthesis_aware_precedence_map
       (get_c_control_flow_extra_curly_braces filtered_sigm)
     @ give_precedence_map bot executable_spec.in_stmt
-    @ give_parenthesis_aware_precedence_map executable_spec.in_decl
+    @ give_parenthesis_aware_precedence_map
+        ~is_declarator_inj:true
+        executable_spec.in_decl
     @ give_parenthesis_aware_precedence_map accesses_stmt_injs
     @ give_precedence_map bot toplevel_injections
     @ give_precedence_map bot tag_def_injs
