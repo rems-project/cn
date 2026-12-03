@@ -683,17 +683,29 @@ let main
     else
       sigm.tag_definitions
   in
+  (* Generated code at file scope cannot see a definition inside a function body *)
+  let tag_defs_to_generate_ghost_for =
+    if keep_tag_definitions then (
+      let in_function_body (_, (loc, _, _)) =
+        List.exists
+          (fun (_, (fn_loc, _, _, _, _)) -> Utils.is_sub_location loc fn_loc)
+          sigm.function_definitions
+      in
+      List.filter
+        (fun tag_def -> not (in_function_body tag_def))
+        tag_defs_without_anonymous_members)
+    else
+      tag_defs_without_anonymous_members
+  in
   let conversion_function_defs, conversion_function_decls =
     generate_conversion_and_equality_functions
       env
-      { sigm with tag_definitions = tag_defs_without_anonymous_members }
+      { sigm with tag_definitions = tag_defs_to_generate_ghost_for }
   in
   let ownership_function_defs, ownership_function_decls =
     generate_ownership_functions without_ownership_checking (Cn_to_ail.owned_sctypes ())
   in
-  let ordered_ail_tag_defs =
-    order_ail_tag_definitions tag_defs_without_anonymous_members
-  in
+  let ordered_ail_tag_defs = order_ail_tag_definitions tag_defs_to_generate_ghost_for in
   let cn_converted_struct_defs = generate_cn_versions_of_structs ordered_ail_tag_defs in
   let record_fun_defs, record_fun_decls = Records.generate_c_record_funs sigm in
   let record_defs = Records.generate_all_record_strs () in
