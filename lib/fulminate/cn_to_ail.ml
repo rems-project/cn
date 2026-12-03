@@ -2538,6 +2538,7 @@ let generate_struct_conversion_from_function
                       AilEsizeof (C.no_qualifiers, struct_ctype)
                     ] ))))
     in
+    (* How __cn_res is declared: allocated or not, with or without a struct literal *)
     let res_stmts =
       match (needs_allocation, has_initialiser) with
       | true, true ->
