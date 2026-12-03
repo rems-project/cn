@@ -469,14 +469,14 @@ module TagDefs = struct
 
   let tag_def_order tag_defs =
     let tag_defs_of ms =
-      let rec aux = function
-        | [] -> []
-        | (_, (_, _, _, m_ctype)) :: ms' ->
-          (match Utils.rm_ctype m_ctype with
-           | C.Struct sym | Union sym -> sym :: aux ms'
-           | _ -> aux ms')
+      (* A member that is an array of structs needs the struct's definition too *)
+      let rec tag_of ctype =
+        match Utils.rm_ctype ctype with
+        | C.Struct sym | Union sym -> Some sym
+        | Array (elem_ctype, _) -> tag_of elem_ctype
+        | _ -> None
       in
-      Sym.Set.of_list (aux ms)
+      Sym.Set.of_list (List.filter_map (fun (_, (_, _, _, m_ctype)) -> tag_of m_ctype) ms)
     in
     let graph = G.empty in
     let graph = Sym.Map.fold (fun tag _ graph -> G.add_vertex graph tag) tag_defs graph in
@@ -484,7 +484,17 @@ module TagDefs = struct
       Sym.Map.fold
         (fun tag (_, _, tag_def) graph ->
            let includes =
-             match tag_def with C.StructDef (ms, _) | C.UnionDef ms -> tag_defs_of ms
+             match tag_def with
+             | C.StructDef (ms, flexible_array_member) ->
+               (* So does a flexible array member of structs *)
+               let flexible_array_ms =
+                 match flexible_array_member with
+                 | Some (C.FlexibleArrayMember (attrs, id, qs, elem_ctype)) ->
+                   [ (id, (attrs, None, qs, C.Ctype ([], Array (elem_ctype, None)))) ]
+                 | None -> []
+               in
+               tag_defs_of (ms @ flexible_array_ms)
+             | C.UnionDef ms -> tag_defs_of ms
            in
            Sym.Set.fold (fun tag' graph -> G.add_edge graph tag tag') includes graph)
         tag_defs
@@ -555,8 +565,39 @@ let generate_ghost_enum prog5 =
   doc_to_pretty_string doc
 
 
+(* The definitions are printed above the program, where its enumerations are not yet
+   defined, and Ail keeps no definition of an enumeration to print. So a member of
+   enumerated type is printed with the integer type it is compatible with *)
+let enum_members_as_integers ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
+  : A.sigma_tag_definition
+  =
+  let rec aux (C.Ctype (annots, ctype_) as ctype) =
+    match ctype_ with
+    | C.Basic (Integer (Enum enum_sym)) ->
+      let ity = (CF.Ocaml_implementation.get ()).typeof_enum enum_sym in
+      C.Ctype (annots, Basic (Integer ity))
+    | Array (elem_ctype, n) -> C.Ctype (annots, Array (aux elem_ctype, n))
+    | Pointer (qs, ctype') -> C.Ctype (annots, Pointer (qs, aux ctype'))
+    | Function ((ret_qs, ret_ctype), params, is_variadic) ->
+      let params =
+        List.map (fun (qs, ctype', is_register) -> (qs, aux ctype', is_register)) params
+      in
+      C.Ctype (annots, Function ((ret_qs, aux ret_ctype), params, is_variadic))
+    | _ -> ctype
+  in
+  let member (id, (attrs, align, qs, ctype)) = (id, (attrs, align, qs, aux ctype)) in
+  let tag_def =
+    match tag_def with
+    | C.StructDef (members, flexible_array_member) ->
+      C.StructDef (List.map member members, flexible_array_member)
+    | UnionDef members -> UnionDef (List.map member members)
+  in
+  (sym, (loc, attrs, tag_def))
+
+
 let generate_c_tag_def_strs c_structs =
-  "\n/* ORIGINAL C STRUCTS AND UNIONS */\n\n" ^ generate_str_from_ail_structs c_structs
+  "\n/* ORIGINAL C STRUCTS AND UNIONS */\n\n"
+  ^ generate_str_from_ail_structs (List.map enum_members_as_integers c_structs)
 
 
 let generate_c_tag_decl_strs c_structs =
