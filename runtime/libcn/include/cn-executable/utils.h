@@ -247,8 +247,9 @@ cn_bool cn_map_equality(
   })
 #define convert_from_cn_map(arr, m, cntype, num_elements)                                \
   for (int __cn_i = 0; __cn_i < num_elements; __cn_i++) {                                \
-    (arr)[__cn_i] =                                                                      \
+    __typeof__((arr)[0]) __cn_elem =                                                     \
         convert_from_##cntype(cn_map_get_##cntype(m, convert_to_cn_integer(__cn_i)));    \
+    __builtin_memcpy((void*)&(arr)[__cn_i], &__cn_elem, sizeof(__cn_elem));              \
   }
 
 static inline cn_bool cn_pointer_equality(cn_pointer i1, cn_pointer i2) {
