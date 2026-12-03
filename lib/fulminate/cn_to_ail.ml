@@ -2679,7 +2679,6 @@ let cn_to_ail_struct ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
            (* Don't carry alignment through -- may not necessarily match
             between C type and Fulminate representation *)
            let bt = Memory.bt_of_sct sct in
-           (* Nor qualifiers -- a const member could not be filled in by assignment *)
            (id, (attrs, None, C.no_qualifiers, bt_to_ail_ctype bt)))
         members
     in
