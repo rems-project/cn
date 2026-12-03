@@ -116,6 +116,10 @@ val filter_out_anonymous_members
   :  AilSyntax.sigma_tag_definition list ->
   AilSyntax.sigma_tag_definition list
 
+val generate_tag_name_injs
+  :  AilSyntax.sigma_tag_definition list ->
+  (Cerb_location.t * string list) list
+
 val generate_tag_definition_injs
   :  AilSyntax.sigma_tag_definition list ->
   (Cerb_location.t * string list) list
