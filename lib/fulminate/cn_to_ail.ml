@@ -2668,7 +2668,7 @@ let cn_to_ail_struct ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
   : A.sigma_tag_definition list
   =
   match tag_def with
-  | C.StructDef (members, opt) ->
+  | C.StructDef (members, _flexible_array_member) ->
     let members = cn_struct_members members in
     let cn_struct_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let new_members =
@@ -2682,7 +2682,7 @@ let cn_to_ail_struct ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
            (id, (attrs, None, qualifiers, bt_to_ail_ctype bt)))
         members
     in
-    [ (cn_struct_sym, (loc, attrs, C.StructDef (new_members, opt))) ]
+    [ (cn_struct_sym, (loc, attrs, C.StructDef (new_members, None))) ]
   | C.UnionDef _ -> []
 
 
