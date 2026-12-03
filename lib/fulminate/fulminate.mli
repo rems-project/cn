@@ -24,6 +24,7 @@ val main
   accept_uninterp:bool ->
   remove_uninterp:bool ->
   experimental_ownership_stack_mode:bool ->
+  keep_tag_definitions:bool ->
   with_testing:bool ->
   skip_and_only:string list * string list ->
   disable_ghost_arg_failure:bool ->
