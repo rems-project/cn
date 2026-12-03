@@ -777,7 +777,7 @@ let main
   (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
   let tag_def_injs =
     if keep_tag_definitions then
-      []
+      generate_tag_name_injs tag_defs_without_anonymous_members
     else
       generate_tag_definition_injs sigm.tag_definitions
   in

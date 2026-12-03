@@ -405,7 +405,8 @@ module Flags = struct
   let keep_tag_definitions =
     let doc =
       "Keep the source's struct and union definitions, instead of printing them again at \
-       the top of the output."
+       the top of the output. An untagged definition is given Cerberus' internal tag for \
+       it so that generated code can name it."
     in
     Arg.(value & flag & info ~docs:s_fulminate [ "keep-tag-definitions" ] ~doc)
 

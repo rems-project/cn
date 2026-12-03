@@ -968,6 +968,40 @@ let filter_out_anonymous_members (tag_defs : CF.AilSyntax.sigma_tag_definition l
   List.filter (fun tag_def -> not (is_anonymous_member tag_def)) tag_defs
 
 
+(* Give an untagged definition a tag, for generated code to name it:
+
+   typedef struct { int x; } T;
+   -->
+   typedef struct __cerbty_unnamed_tag_N { int x; } T; *)
+let generate_tag_name_injs (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
+  List.filter_map
+    (fun (sym, (loc, CF.Annot.Attrs attrs, tag_def)) ->
+       match (sym, Cerb_location.bbox [ loc ]) with
+       | CF.Symbol.Symbol (_, _, SD_unnamed_tag _), `Bbox (start_pos, _) ->
+         (* TODO: Fix for structs with attributes right before the { *)
+         if not (List.is_empty attrs) then (
+           Cerb_colour.with_colour
+             (fun () ->
+                print_endline
+                  Pp.(
+                    plain
+                      (Pp.item
+                         "--keep-tag-definitions: cannot give a tag to an untagged \
+                          definition with attributes"
+                         (!^"at" ^^^ Locations.pp loc))))
+             ();
+           exit 2);
+         let keyword =
+           match tag_def with CF.Ctype.StructDef _ -> "struct" | UnionDef _ -> "union"
+         in
+         let after_keyword =
+           Cerb_position.change_cnum start_pos (String.length keyword)
+         in
+         Some (Cerb_location.point after_keyword, [ " " ^ Pp.plain (CF.Pp_ail.pp_id sym) ])
+       | _ -> None)
+    tag_defs
+
+
 (* Needed for handling typedef definitions *)
 let generate_tag_definition_injs (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
   let tag_defs' = ref [] in
