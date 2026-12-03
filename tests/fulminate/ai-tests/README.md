@@ -8,6 +8,7 @@ kept out of `tests/cn`.  Written with the help of an AI assistant.
 |---|---|
 | `alignas_member.c` | the CN version of a struct does not copy a member's alignment specifier |
 | `compound_literal_access.c` | accesses into a compound literal are not instrumented; a named object indexed or assigned with one still is |
+| `const_members.c` | a struct with members that cannot be assigned (a `const` array, a `const` struct, an array of structs with a `const` member) |
 | `const_volatile_access.c` | accesses through pointers to `const` and `volatile` objects |
 | `for_loop_declarations.c` | variables declared in a `for` loop's header are registered and released, however the loop is left |
 | `ghost_arg_datatype.c` | a ghost argument of a datatype |
