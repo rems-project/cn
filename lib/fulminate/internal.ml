@@ -450,7 +450,7 @@ let generate_doc_from_ail_struct ail_struct =
 let generate_struct_decl_str (tag, (_, _, def)) =
   match def with
   | C.StructDef _ -> Printf.sprintf "struct %s;\n" (Sym.pp_string tag)
-  | UnionDef _ -> ""
+  | UnionDef _ -> Printf.sprintf "union %s;\n" (Sym.pp_string tag)
 
 
 let generate_c_records ail_structs =
@@ -560,7 +560,7 @@ let generate_c_tag_def_strs c_structs =
 
 
 let generate_c_tag_decl_strs c_structs =
-  "/* ORIGINAL C STRUCT AND UNION DECLARATIONS */\n"
+  "\n/* ORIGINAL C STRUCT AND UNION DECLARATIONS */\n\n"
   :: List.map generate_struct_decl_str c_structs
 
 

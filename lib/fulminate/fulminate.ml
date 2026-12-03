@@ -599,6 +599,7 @@ let main
       ~accept_uninterp
       ~remove_uninterp
       ~experimental_ownership_stack_mode
+      ~keep_tag_definitions
       ~with_testing
       ~skip_and_only
       ~disable_ghost_arg_failure
@@ -683,7 +684,6 @@ let main
     generate_ownership_functions without_ownership_checking (Cn_to_ail.owned_sctypes ())
   in
   let ordered_ail_tag_defs = order_ail_tag_definitions sigm.tag_definitions in
-  let c_tag_defs = generate_c_tag_def_strs ordered_ail_tag_defs in
   let cn_converted_struct_defs = generate_cn_versions_of_structs ordered_ail_tag_defs in
   let record_fun_defs, record_fun_decls = Records.generate_c_record_funs sigm in
   let record_defs = Records.generate_all_record_strs () in
@@ -710,7 +710,10 @@ let main
              Hoisting/lowering doesn't affect needing to do this *)
           "_Noreturn void abort(void);"
         ];
-        [ c_tag_defs ];
+        (if keep_tag_definitions then
+           generate_c_tag_decl_strs ordered_ail_tag_defs
+         else
+           [ generate_c_tag_def_strs ordered_ail_tag_defs ]);
         [ (if not (String.equal record_defs "") then "\n/* CN RECORDS */\n\n" else "");
           record_defs;
           cn_converted_struct_defs
@@ -762,7 +765,12 @@ let main
       memory_accesses_injections filtered_ail_prog
   in
   (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
-  let tag_def_injs = generate_tag_definition_injs sigm.tag_definitions in
+  let tag_def_injs =
+    if keep_tag_definitions then
+      []
+    else
+      generate_tag_definition_injs sigm.tag_definitions
+  in
   let give_precedence_map n = List.map (fun x -> (n, x)) in
   (* workaround for https://github.com/rems-project/cn/issues/392
   HK: This workaround is not so clean, which should be fixed later.
