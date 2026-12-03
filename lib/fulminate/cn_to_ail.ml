@@ -2417,16 +2417,16 @@ let generate_struct_conversion_to_function
   | C.UnionDef _ -> []
 
 
-(* Members are initialised rather than assigned, because const members cannot be
-   assigned:
-   struct s { const int c; int a[2]; };
+(* struct s { const int c; int a[2]; };
    ->
    static struct s convert_from_struct_s_cn(struct s_cn* s)
    {
-     struct s __cn_res = (struct s){ .c = convert_from_cn_integer(s->c) };
-     convert_from_cn_map(__cn_res.a, s->a, cn_integer, 2);
-     return __cn_res;
-   } *)
+     struct s* __cn_res = &(struct s){ .c = convert_from_cn_integer(s->c) };
+     convert_from_cn_map(__cn_res->a, s->a, cn_integer, 2);
+     return *__cn_res;
+   }
+   __cn_res is allocated instead if an array member cannot be assigned, e.g.
+   const int a[2] *)
 let generate_struct_conversion_from_function
       ((sym, (_loc, _attrs, tag_def)) : A.sigma_tag_definition)
   : (A.sigma_declaration * 'a A.sigma_function_definition) list
@@ -2445,7 +2445,40 @@ let generate_struct_conversion_from_function
     in
     (* Function body *)
     let res_sym = Sym.fresh "__cn_res" in
-    let res_binding = create_binding res_sym struct_ctype in
+    (* TODO: use Cerberus's AilTypesAux.has_const_member once the Cerberus pin has it *)
+    let rec has_const_member ctype =
+      match rm_ctype ctype with
+      | C.Struct tag ->
+        (match Pmap.lookup tag !Sctypes.tagDefs_ref with
+         | Some (_, C.StructDef (ms, _)) ->
+           List.exists
+             (fun (_, (_, _, qs, m_ctype)) -> qs.C.const || has_const_member m_ctype)
+             ms
+         | _ -> false)
+      | Array (elem_ctype, _) -> has_const_member elem_ctype
+      | _ -> false
+    in
+    let is_unassignable_array (_, (_, _, qs, ctype)) =
+      match rm_ctype ctype with
+      | C.Array (elem_ctype, _) -> qs.C.const || has_const_member elem_ctype
+      | _ -> false
+    in
+    let needs_allocation = List.exists is_unassignable_array members in
+    let is_array_member (_, (_, _, _, ctype)) =
+      match rm_ctype ctype with C.Array _ -> true | _ -> false
+    in
+    (* Before C23 a struct literal cannot be empty, so a struct with only array
+       members is declared without an initialiser *)
+    let has_initialiser = not (List.for_all is_array_member members) in
+    let should_be_pointer = needs_allocation || has_initialiser in
+    let res_binding =
+      create_binding
+        res_sym
+        (if should_be_pointer then
+           C.(mk_ctype_pointer no_qualifiers struct_ctype)
+         else
+           struct_ctype)
+    in
     (* A member is given its value in the initialiser, as a const member cannot be
        assigned. Any array member is filled in afterwards *)
     let generate_member_initialiser (id, (_, _, _, ctype)) =
@@ -2457,7 +2490,11 @@ let generate_struct_conversion_from_function
       let bt = Memory.bt_of_sct sct in
       match (bt, sct) with
       | BT.Map (_k_bt, v_bt), Sctypes.Array (_v_sct, Some sz) ->
-        let lhs = A.(AilEmemberof (mk_expr (AilEident res_sym), id)) in
+        let res = mk_expr A.(AilEident res_sym) in
+        let lhs =
+          A.(
+            if should_be_pointer then AilEmemberofptr (res, id) else AilEmemberof (res, id))
+        in
         let lhs = transform_if_union (bt, sct) lhs in
         ( None,
           Some
@@ -2485,13 +2522,43 @@ let generate_struct_conversion_from_function
     let initialisers_and_assignments = List.map generate_member_initialiser members in
     let member_initialisers = List.filter_map fst initialisers_and_assignments in
     let array_member_assignments = List.filter_map snd initialisers_and_assignments in
-    let res_initialiser =
-      match member_initialisers with
-      | [] -> None
-      | _ -> Some (mk_expr A.(AilEstruct (sym, member_initialisers)))
+    let struct_literal_addr =
+      A.(AilEunary (Address, mk_expr (AilEstruct (sym, member_initialisers))))
     in
-    let res_decl = A.(AilSdeclaration [ (res_sym, res_initialiser) ]) in
-    let return_stmt = A.(AilSreturn (mk_expr (AilEident res_sym))) in
+    let copy_struct_literal =
+      A.(
+        AilSexpr
+          (mk_expr
+             (AilEcall
+                ( mk_expr (AilEident (Sym.fresh "__builtin_memcpy")),
+                  List.map
+                    mk_expr
+                    [ AilEident res_sym;
+                      struct_literal_addr;
+                      AilEsizeof (C.no_qualifiers, struct_ctype)
+                    ] ))))
+    in
+    (* How __cn_res is declared: allocated or not, with or without a struct literal *)
+    let res_stmts =
+      match (needs_allocation, has_initialiser) with
+      | true, true ->
+        A.
+          [ AilSdeclaration [ (res_sym, Some (mk_alloc_expr C.(Struct sym))) ];
+            copy_struct_literal
+          ]
+      | true, false ->
+        A.[ AilSdeclaration [ (res_sym, Some (mk_alloc_expr C.(Struct sym))) ] ]
+      | false, true ->
+        A.[ AilSdeclaration [ (res_sym, Some (mk_expr struct_literal_addr)) ] ]
+      | false, false -> A.[ AilSdeclaration [ (res_sym, None) ] ]
+    in
+    let res = A.(AilEident res_sym) in
+    let return_stmt =
+      A.(
+        AilSreturn
+          (mk_expr
+             (if should_be_pointer then AilEunary (Indirection, mk_expr res) else res)))
+    in
     (* Generating function declaration *)
     let decl =
       ( fn_sym,
@@ -2513,9 +2580,8 @@ let generate_struct_conversion_from_function
             A.(
               AilSblock
                 ( [ res_binding ],
-                  List.map
-                    mk_stmt
-                    ((res_decl :: array_member_assignments) @ [ return_stmt ]) )) ) )
+                  List.map mk_stmt (res_stmts @ array_member_assignments @ [ return_stmt ])
+                )) ) )
     in
     [ (decl, def) ]
   | C.UnionDef _ -> []
