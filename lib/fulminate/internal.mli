@@ -112,6 +112,10 @@ val generate_fn_call_ghost_args_injs
   unit Mucore.file ->
   (Cerb_location.t * string list) list
 
+val filter_out_anonymous_members
+  :  AilSyntax.sigma_tag_definition list ->
+  AilSyntax.sigma_tag_definition list
+
 val generate_tag_definition_injs
   :  AilSyntax.sigma_tag_definition list ->
   (Cerb_location.t * string list) list

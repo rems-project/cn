@@ -931,6 +931,43 @@ let generate_global_assignments
     [ (main_sym, (init_str @ global_mapping_str, global_unmapping_str)) ]
 
 
+let filter_out_anonymous_members (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
+  let rec tags_of ctype =
+    match Utils.rm_ctype ctype with
+    | C.Struct sym | Union sym -> [ sym ]
+    | Array (ctype, _) | Pointer (_, ctype) -> tags_of ctype
+    | _ -> []
+  in
+  let member_ctypes ms = List.map (fun (_, (_, _, _, m_ctype)) -> m_ctype) ms in
+  let member_tags =
+    List.concat_map
+      (fun (_, (_, _, tag_def)) ->
+         let ctypes =
+           match tag_def with
+           | C.StructDef (ms, None) | UnionDef ms -> member_ctypes ms
+           | StructDef (ms, Some (FlexibleArrayMember (_, _, _, elem_ctype))) ->
+             elem_ctype :: member_ctypes ms
+         in
+         List.concat_map tags_of ctypes)
+      tag_defs
+  in
+  let is_anonymous_member (sym, (loc, _, _)) =
+    let is_untagged =
+      match sym with CF.Symbol.Symbol (_, _, SD_unnamed_tag _) -> true | _ -> false
+    in
+    let is_nested =
+      List.exists
+        (fun (sym', (loc', _, _)) ->
+           (not (Sym.equal sym sym')) && Utils.is_sub_location loc loc')
+        tag_defs
+    in
+    (* The inline type of a named member is untagged and nested too, but needs to be kept
+       for converting the associated member to its CN type -- see usage in Fulminate.main *)
+    is_untagged && is_nested && not (List.exists (Sym.equal sym) member_tags)
+  in
+  List.filter (fun tag_def -> not (is_anonymous_member tag_def)) tag_defs
+
+
 (* Needed for handling typedef definitions *)
 let generate_tag_definition_injs (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
   let tag_defs' = ref [] in
