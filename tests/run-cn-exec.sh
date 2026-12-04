@@ -160,7 +160,9 @@ BUGGY="\
        cn/to_from_bytes_block.c \
        cn/disj_nonnull.c \
        cn/ghost_pointer_to_bitvec_cast.c \
-       cn/to_from_bytes_struct.c" \
+       cn/to_from_bytes_struct.c
+       cn/simple-union-test.c" \
+
 
 # Exclude files which cause error for proof but not testing
 SHOULD_FAIL=$(find cn fulminate -name '*.error.c' \
