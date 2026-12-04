@@ -129,6 +129,9 @@ type 'bt term =
   | CN_Some of 'bt annot
   | IsSome of 'bt annot
   | GetOpt of 'bt annot
+  | FromBytes of Sctypes.t * 'bt annot
+  | FromBytesInit of Sctypes.t * 'bt annot
+  | FromBytesGood of Sctypes.t * 'bt annot
 
 and 'bt annot =
   | IT of 'bt term * 'bt * (Locations.t[@equal fun _ _ -> true] [@compare fun _ _ -> 0])
@@ -367,6 +370,9 @@ let pp
     | CN_Some t -> c_app !^"Some" [ aux 0 t ]
     | IsSome t -> c_app !^"is_some" [ aux 0 t ]
     | GetOpt t -> c_app !^"get_opt" [ aux 0 t ]
+    | FromBytes (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
+    | FromBytesInit (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
+    | FromBytesGood (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
   in
   fun (it : 'bt annot) -> aux prec it
 
@@ -493,6 +499,9 @@ let rec dtree (IT (it_, bt, loc)) =
     | CN_Some it -> Dnode (pp_ctor "Some", [ dtree it ])
     | IsSome it -> Dnode (pp_ctor "IsSome", [ dtree it ])
     | GetOpt it -> Dnode (pp_ctor "GetOpt", [ dtree it ])
+    | FromBytes (ct, it) -> Dnode (pp_ctor "FromBytes", [ Dleaf (Sctypes.pp ct); dtree it ] )
+    | FromBytesInit (ct, it) -> Dnode (pp_ctor "FromBytesInit", [ Dleaf (Sctypes.pp ct); dtree it ] )
+    | FromBytesGood (ct, it) -> Dnode (pp_ctor "FromBytesGood", [ Dleaf (Sctypes.pp ct); dtree it ] )
   in
   let loc_doc = Pp.parens !^(Locations.to_string loc) in
   match dtree with
@@ -577,6 +586,9 @@ let rec free_vars_bts bt_equals (it : 'a annot) : 'bt Sym.Map.t =
   | CN_Some t -> free_vars_bts bt_equals t
   | IsSome t -> free_vars_bts bt_equals t
   | GetOpt t -> free_vars_bts bt_equals t
+  | FromBytes (_ct, t) -> free_vars_bts bt_equals t
+  | FromBytesInit (_ct, t) -> free_vars_bts bt_equals t
+  | FromBytesGood (_ct, t) -> free_vars_bts bt_equals t
 
 
 and free_vars_bts_list bt_equals : 'a annot list -> 'bt Sym.Map.t =
@@ -702,6 +714,10 @@ let rec subst
   | CN_Some it -> IT (CN_Some (subst bteq su it), bt, loc)
   | IsSome it -> IT (IsSome (subst bteq su it), bt, loc)
   | GetOpt it -> IT (GetOpt (subst bteq su it), bt, loc)
+  | FromBytes (ct, it) -> IT (FromBytes (ct, subst bteq su it), bt, loc)
+  | FromBytesInit (ct, it) -> IT (FromBytesInit (ct, subst bteq su it), bt, loc)
+  | FromBytesGood (ct, it) -> IT (FromBytesGood (ct, subst bteq su it), bt, loc)
+
 
 
 and alpha_rename bteq s body =
@@ -802,6 +818,10 @@ let rec fold_ f binders acc = function
   | CN_Some t -> fold f binders acc t
   | IsSome t -> fold f binders acc t
   | GetOpt t -> fold f binders acc t
+  | FromBytes (_ct, t) -> fold f binders acc t
+  | FromBytesInit (_ct, t) -> fold f binders acc t
+  | FromBytesGood (_ct, t) -> fold f binders acc t
+
 
 
 and fold f binders acc (IT (term_, _bt, loc)) =
@@ -874,6 +894,9 @@ let rec map_term_pre (f : 'bt annot -> 'bt annot) (it : 'bt annot) : 'bt annot =
     | CN_Some it' -> CN_Some (loop it')
     | IsSome it' -> IsSome (loop it')
     | GetOpt it' -> GetOpt (loop it')
+    | FromBytes (ct, it') -> FromBytes (ct, loop it')
+    | FromBytesInit (ct, it') -> FromBytesInit (ct, loop it')
+    | FromBytesGood (ct, it') -> FromBytesGood (ct, loop it')
   in
   IT (it_, bt, here)
 
@@ -924,6 +947,9 @@ let rec map_term_post (f : 'bt annot -> 'bt annot) (it : 'bt annot) : 'bt annot 
     | CN_Some it' -> CN_Some (loop it')
     | IsSome it' -> IsSome (loop it')
     | GetOpt it' -> GetOpt (loop it')
+    | FromBytes (ct, it') -> FromBytes (ct, loop it')
+    | FromBytesInit (ct, it') -> FromBytesInit (ct, loop it')
+    | FromBytesGood (ct, it') -> FromBytesGood (ct, loop it')
   in
   f (IT (it_, bt, here))
 
@@ -1108,6 +1134,9 @@ module Normal = struct
       | CN_Some t -> aux t
       | IsSome t -> aux t
       | GetOpt t -> aux t
+      | FromBytes (_ct, t) -> aux t
+      | FromBytesInit (_ct, t) -> aux t
+      | FromBytesGood (_ct, t) -> aux t
     and aux_list ts = List.for_all aux ts in
     aux
 end

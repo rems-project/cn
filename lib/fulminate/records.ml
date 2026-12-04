@@ -53,6 +53,9 @@ let rec add_records_to_map_from_it it =
   | CN_Some it -> add_records_to_map_from_it it
   | IsSome it -> add_records_to_map_from_it it
   | GetOpt it -> add_records_to_map_from_it it
+  | FromBytes (_ct, it) -> add_records_to_map_from_it it
+  | FromBytesInit (_ct, it) -> add_records_to_map_from_it it
+  | FromBytesGood (_ct, it) -> add_records_to_map_from_it it
 
 
 let add_records_to_map_from_resource = function

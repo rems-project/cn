@@ -328,6 +328,9 @@ module Make (B : BASIS) = struct
       forward_abs_it (cnf it) od
     (* Single argument cases *)
     | Good (_, it1)
+    | FromBytes (_, it1)
+    | FromBytesInit (_, it1)
+    | FromBytesGood (_, it1)
     | Unop (_, it1)
     | NthTuple (_, it1)
     | StructMember (it1, _)
@@ -557,6 +560,9 @@ module Make (B : BASIS) = struct
        | Tail it1
        | Representable (_, it1)
        | Good (_, it1)
+       | FromBytes (_, it1)
+       | FromBytesInit (_, it1)
+       | FromBytesGood (_, it1)
        | WrapI (_, it1)
        | MapConst (_, it1)
        | Cast (_, it1)

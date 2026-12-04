@@ -655,6 +655,12 @@ let from_bytes_v loc struct_decls =
   in
   aux
 
+let from_bytes_value loc struct_decls ct bytes =
+  fst (from_bytes_v loc struct_decls ct bytes)
+
+let from_bytes_pointer_constrs loc struct_decls ct bytes =
+  snd (from_bytes_v loc struct_decls ct bytes)
+
 
 (* Returns the byte footprint that must be initialised for interpreting
    the bytes at the C-type. *)

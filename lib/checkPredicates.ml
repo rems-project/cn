@@ -186,6 +186,12 @@ let rec get_var_cands (exp : T.t) (candidate : T.t)
     map_with_guard_unknown (Sctypes.equal cty cty') [ exp1 ] [ exp1' ]
   | Good (cty, exp1), Good (cty', exp1') ->
     map_with_guard_unknown (Sctypes.equal cty cty') [ exp1 ] [ exp1' ]
+  | FromBytes (cty, exp1), FromBytes (cty', exp1') ->
+    map_with_guard_unknown (Sctypes.equal cty cty') [ exp1 ] [ exp1' ]
+  | FromBytesInit (cty, exp1), FromBytesInit (cty', exp1') ->
+    map_with_guard_unknown (Sctypes.equal cty cty') [ exp1 ] [ exp1' ]
+  | FromBytesGood (cty, exp1), FromBytesGood (cty', exp1') ->
+    map_with_guard_unknown (Sctypes.equal cty cty') [ exp1 ] [ exp1' ]
   | Aligned { t = exp1; align = exp2 }, Aligned { t = exp1'; align = exp2' } ->
     map_from_IT_lists [ exp1; exp2 ] [ exp1'; exp2' ]
   | WrapI (ity, exp1), WrapI (ity', exp1') ->
@@ -236,6 +242,9 @@ let rec get_var_cands (exp : T.t) (candidate : T.t)
   | Tail _, _ -> default
   | Representable _, _ -> default
   | Good _, _ -> default
+  | FromBytes _, _ -> default
+  | FromBytesInit _, _ -> default
+  | FromBytesGood _, _ -> default
   | Aligned _, _ -> default
   | WrapI _, _ -> default
   | MapConst _, _ -> default

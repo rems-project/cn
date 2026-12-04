@@ -1263,6 +1263,9 @@ and pp_index_term_content = function
   | CN_Some t -> pp_constructor1 "CN_Some" [ pp_index_term t ]
   | IsSome t -> pp_constructor1 "IsSome" [ pp_index_term t ]
   | GetOpt t -> pp_constructor1 "GetOpt" [ pp_index_term t ]
+  | FromBytes (ct, t) -> pp_constructor1 "FromBytes" [ pp_sctype ct; pp_index_term t]
+  | FromBytesInit (ct, t) -> pp_constructor1 "FromBytesInit" [ pp_sctype ct; pp_index_term t]
+  | FromBytesGood (ct, t) -> pp_constructor1 "FromBytesGood" [ pp_sctype ct; pp_index_term t]
 
 
 let pp_request_init = function
