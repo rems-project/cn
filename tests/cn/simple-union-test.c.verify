@@ -1,0 +1,21 @@
+return code: 0
+tests/cn/simple-union-test.c:19:7: warning: experimental keyword 'from_bytes' (use of experimental features is discouraged)
+  /*@ from_bytes W<struct s>(p); @*/
+      ^~~~~~~~~~ 
+tests/cn/simple-union-test.c:19:7: warning: annotation on W suggests read_&p0 has type struct s* but it has type union u*.
+  /*@ from_bytes W<struct s>(p); @*/
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~ 
+tests/cn/simple-union-test.c:22:7: warning: experimental keyword 'to_bytes' (use of experimental features is discouraged)
+  /*@ to_bytes RW<struct s>(p); @*/
+      ^~~~~~~~ 
+tests/cn/simple-union-test.c:22:7: warning: annotation on RW suggests read_&p1 has type struct s* but it has type union u*.
+  /*@ to_bytes RW<struct s>(p); @*/
+      ^~~~~~~~~~~~~~~~~~~~~~~~~ 
+tests/cn/simple-union-test.c:23:7: warning: annotation on RW suggests read_&p2 has type unsigned long* but it has type union u*.
+  /*@ from_bytes RW<unsigned long>(p); @*/
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
+tests/cn/simple-union-test.c:26:7: warning: annotation on RW suggests read_&p3 has type unsigned long* but it has type union u*.
+  /*@ to_bytes RW<unsigned long>(p); @*/
+      ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
+[1/2]: f -- pass
+[2/2]: main -- pass
