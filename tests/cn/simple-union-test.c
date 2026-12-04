@@ -26,3 +26,10 @@ unsigned long f (union u *p)
   /*@ to_bytes RW<unsigned long>(p); @*/
   return ret;
 }
+
+
+int main () {
+  union u uv;
+  unsigned int ret = f(&uv);
+  return 0;
+}
