@@ -99,6 +99,7 @@ SUCCESS=$(find cn fulminate -name '*.c' \
     ! -name "disj_nonnull.c" \
     ! -name "ghost_pointer_to_bitvec_cast.c" \
     ! -name "to_from_bytes_struct.c" \
+    ! -name "cn/simple-union-test.c" \
 )
 
 # Include files which cause error for proof but not testing

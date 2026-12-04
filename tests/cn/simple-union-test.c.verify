@@ -17,5 +17,5 @@ tests/cn/simple-union-test.c:23:7: warning: annotation on RW suggests read_&p2 h
 tests/cn/simple-union-test.c:26:7: warning: annotation on RW suggests read_&p3 has type unsigned long* but it has type union u*.
   /*@ to_bytes RW<unsigned long>(p); @*/
       ^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ 
-[1/1]: f -- pass
+[1/2]: f -- pass
 [2/2]: main -- pass
