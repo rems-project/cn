@@ -161,7 +161,7 @@ BUGGY="\
        cn/to_from_bytes_block.c \
        cn/disj_nonnull.c \
        cn/ghost_pointer_to_bitvec_cast.c \
-       cn/to_from_bytes_struct.c
+       cn/to_from_bytes_struct.c \
        cn/simple-union-test.c" \
 
 

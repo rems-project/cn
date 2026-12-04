@@ -1,4 +1,4 @@
-cn > cn verify tests/cn/simple-union-test.c
+return code: 0
 tests/cn/simple-union-test.c:19:7: warning: experimental keyword 'from_bytes' (use of experimental features is discouraged)
   /*@ from_bytes W<struct s>(p); @*/
       ^~~~~~~~~~ 
