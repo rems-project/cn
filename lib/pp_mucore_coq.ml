@@ -132,13 +132,13 @@ let pp_option pp_elem = function
 let pp_undefined_behaviour = function
   | Undefined.DUMMY str -> pp_constructor "DUMMY" [ pp_string str ]
   | Undefined.UB_unspecified_lvalue -> pp_constructor0 "UB_unspecified_lvalue"
-  | Undefined.UB_std_omission om ->
-    pp_constructor
-      "UB_std_omission"
-      [ (match om with
-         | UB_OMIT_memcpy_non_object -> pp_constructor0 "UB_OMIT_memcpy_non_object"
-         | UB_OMIT_memcpy_out_of_bound -> pp_constructor0 "UB_OMIT_memcpy_out_of_bound")
-      ]
+  (* | Undefined.UB_std_omission om -> *)
+  (*   pp_constructor *)
+  (*     "UB_std_omission" *)
+  (*     [ (match om with *)
+  (*        | UB_OMIT_memcpy_non_object -> pp_constructor0 "UB_OMIT_memcpy_non_object" *)
+  (*        | UB_OMIT_memcpy_out_of_bound -> pp_constructor0 "UB_OMIT_memcpy_out_of_bound") *)
+  (*     ] *)
   | Undefined.Invalid_format str -> pp_constructor "Invalid_format" [ pp_string str ]
   | Undefined.UB_CERB004_unspecified ctx ->
     pp_constructor

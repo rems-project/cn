@@ -385,7 +385,7 @@ module WCT = struct
       | Union tag ->
         let@ _union_decl = get_union_decl loc tag in
         return ()
-      | Function ((_, rct), args, _) -> ListM.iterM aux (rct :: List.map fst args)
+      | Function (rct, args, _) -> ListM.iterM aux (rct :: List.map fst args)
       | Byte -> return ()
     in
     fun ct -> aux ct
@@ -1707,7 +1707,7 @@ module BaseTyping = struct
         let@ sct =
           match Sctypes.of_ctype ct with
           | None ->
-            let err = !^"Unsupported C-type" ^^^ CF.Pp_core_ctype.pp_ctype ct in
+            let err = !^"Unsupported C-type" ^^^ CF.Pp_ail.pp_ctype_core ct in
             (fail { loc; msg = Generic err } [@alert "-deprecated"])
           | Some ct -> return ct
         in
@@ -2000,7 +2000,7 @@ module BaseTyping = struct
           let@ pe1 = check_pexpr CType pe1 in
           let@ pe2 = check_pexpr CType pe2 in
           return (BT.Bool, PEare_compatible (pe1, pe2))
-        | PEconstrained _ -> todo ()
+        (* | PEconstrained _ -> todo () *)
         | PEunion (_tag, _member, _pe) ->
           failwith "todo: PEunion is being changed in Core"
         | PEmemberof (tag, member, pe) ->

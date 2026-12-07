@@ -10,7 +10,7 @@ let comma_list = Cerb_pp_prelude.comma_list
 
 type budget = int option
 
-let pp_ctype ty = Pp.squotes (Pp_core_ctype.pp_ctype ty)
+let pp_ctype ty = Pp.squotes (Sctypes.pp ty)
 
 module Loc = Cerb_location
 
@@ -105,7 +105,7 @@ module Make (Config : CONFIG) = struct
     | PEop (OpEq, _, _) -> Some 5
     | PEop (OpAnd, _, _) -> Some 6
     | PEop (OpOr, _, _) -> Some 7
-    | PEval _ | PEconstrained _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
+    | PEval _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
     | PEmemop (_, _)
     | PEnot _ | PEstruct _ | PEunion _ | PEcfunction _ | PEmemberof _ | PEconv_int _
     | PElet _ | PEif _ | PEundef _ | PEerror _ | PEcall _
@@ -167,13 +167,13 @@ module Make (Config : CONFIG) = struct
   let pp_name = function Core.Sym a -> pp_symbol a | Impl i -> pp_impl i
 
   let pp_memory_order = function
-    | Cmm_csem.NA -> !^"NA"
-    | Cmm_csem.Seq_cst -> pp_keyword "seq_cst"
-    | Cmm_csem.Relaxed -> pp_keyword "relaxed"
-    | Cmm_csem.Release -> pp_keyword "release"
-    | Cmm_csem.Acquire -> pp_keyword "acquire"
-    | Cmm_csem.Consume -> pp_keyword "consume"
-    | Cmm_csem.Acq_rel -> pp_keyword "acq_rel"
+    | Cmm.NA -> !^"NA"
+    | Cmm.Seq_cst -> pp_keyword "seq_cst"
+    | Cmm.Relaxed -> pp_keyword "relaxed"
+    | Cmm.Release -> pp_keyword "release"
+    | Cmm.Acquire -> pp_keyword "acquire"
+    | Cmm.Consume -> pp_keyword "consume"
+    | Cmm.Acq_rel -> pp_keyword "acq_rel"
 
 
   let pp_linux_memory_order = function
@@ -229,7 +229,7 @@ module Make (Config : CONFIG) = struct
     | Vtuple cvals -> Pp.parens (comma_list pp_value cvals)
     | Vobject oval -> pp_object_value oval
     | Vloaded lv -> pp_loaded_value lv
-    | Vctype ct -> Pp.squotes (pp_ctype ct)
+    | Vctype ct -> Pp.squotes (Pp_ail.pp_ctype_core ct)
 
 
   and pp_loaded_value = function
@@ -276,17 +276,17 @@ module Make (Config : CONFIG) = struct
         ^^^ (if compare_precedence prec' prec then fun z -> z else Pp.parens)
               (match pe with
                | PEval cval -> pp_value cval
-               | PEconstrained xs ->
-                 pp_keyword "constrained"
-                 ^^ Pp.parens
-                      (comma_list
-                         (fun (cs, pe) ->
-                            Pp.brackets
-                              (Pp_mem.pp_mem_constraint Impl_mem.pp_integer_value cs)
-                            ^^^ Pp.equals
-                            ^^ Pp.rangle ()
-                            ^^ pp_pexpr pe)
-                         xs)
+               (* | PEconstrained xs -> *)
+               (*   pp_keyword "constrained" *)
+               (*   ^^ Pp.parens *)
+               (*        (comma_list *)
+               (*           (fun (cs, pe) -> *)
+               (*              Pp.brackets *)
+               (*                (Pp_mem.pp_mem_constraint Impl_mem.pp_integer_value cs) *)
+               (*              ^^^ Pp.equals *)
+               (*              ^^ Pp.rangle () *)
+               (*              ^^ pp_pexpr pe) *)
+               (*           xs) *)
                | PEsym sym -> pp_symbol sym
                | PEctor (Cnil _, _) -> Pp.brackets Pp.empty
                | PEctor (Ctuple, pes) -> Pp.parens (comma_list pp_pexpr pes)
@@ -338,7 +338,7 @@ module Make (Config : CONFIG) = struct
                  ^^ Pp.parens
                       (Pp.flow
                          (Pp.comma ^^ Pp.break 1)
-                         [ pp_ctype Ctype.(Ctype ([], Basic (Integer ity)));
+                         [ Sctypes.IntegerTypes.pp ity;
                            Pp.squotes (pp_iop iop);
                            pp_pexpr arg1;
                            pp_pexpr arg2
@@ -348,7 +348,7 @@ module Make (Config : CONFIG) = struct
                  ^^ Pp.parens
                       (Pp.flow
                          (Pp.comma ^^ Pp.break 1)
-                         [ pp_ctype Ctype.(Ctype ([], Basic (Integer ity)));
+                         [ Sctypes.IntegerTypes.pp ity;
                            Pp.squotes (pp_iop iop);
                            pp_pexpr arg1;
                            pp_pexpr arg2
@@ -387,7 +387,7 @@ module Make (Config : CONFIG) = struct
     let pp_args args mo =
       Pp.parens
         (comma_list pp_actype_or_pexpr args
-         ^^ (match mo with Cmm_csem.NA -> Pp.empty | _ -> Pp.comma)
+         ^^ (match mo with Cmm.NA -> Pp.empty | _ -> Pp.comma)
          ^^^ pp_memory_order mo)
     in
     match act with
@@ -491,7 +491,7 @@ module Make (Config : CONFIG) = struct
     | Aattrs _ -> [ !^"TODO(Aattrs)" ]
     | Alabel label -> [ !^(pp_str_label label) ]
     | Acerb _ -> []
-    | Avalue (Ainteger ity) -> [ !^"type" ^^^ Pp_core_ctype.pp_integer_ctype ity ]
+    | Avalue (Ainteger ity) -> [ !^"type" ^^^ (Sctypes.IntegerTypes.pp ity) ]
     | Ainlined_label (_, s, _) -> [ !^"inlined" ^^^ pp_symbol s ]
     | Astmt -> [ !^"stmt" ]
     | Aexpr -> [ !^"expr" ]
@@ -777,7 +777,7 @@ end
 module Pp_standard_typ = struct
   let pp_bt = pp_core_base_type
 
-  let pp_ct ty = Pp.squotes (Pp_core_ctype.pp_ctype ty)
+  let pp_ct ty = Pp.squotes (Pp_ail.pp_ctype_core ty)
 
   let pp_ut membrs =
     let _ty, tags = ("union", membrs) in

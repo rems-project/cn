@@ -10,6 +10,7 @@ module IntegerBaseTypes = struct
     | Int_
     | Long
     | LongLong
+    | Int128 (* GNU extension: __int128 *)
     (* Things defined in the standard libraries *)
     | IntN_t of int
     | Int_leastN_t of int
@@ -48,7 +49,7 @@ module IntegerTypes = struct
 
   let compare = compare_integerType
 
-  let pp = Pp_core_ctype.pp_integer_ctype
+  let pp it = Pp_ail.pp_ctype_core Ctype.(Ctype ([], Basic (Integer it)))
 end
 
 open IntegerTypes
@@ -68,8 +69,6 @@ module Qualifiers = struct
   let compare = compare_qualifiers
 end
 
-open Qualifiers
-
 type ctype =
   | Void
   | Integer of integerType
@@ -78,7 +77,7 @@ type ctype =
   | Struct of Sym.t
   | Union of Sym.t
   | Function of
-      (qualifiers * ctype)
+      ctype
       * (ctype * (* is_register *) bool) list
       * (* is_variadic *) bool
   | Byte
@@ -110,14 +109,14 @@ let rec subtype ct ct' =
   | _, _ -> false
 
 
-let is_unsigned_integer_type ty =
-  AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty)))
+(* let is_unsigned_integer_type ty = *)
+(*   AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty))) *)
 
 
-let is_unsigned_integer_ctype = function
-  | Integer ty ->
-    AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty)))
-  | _ -> false
+(* let is_unsigned_integer_ctype = function *)
+(*   | Integer ty -> *)
+(*     AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty))) *)
+(*   | _ -> false *)
 
 
 let is_struct_ctype = function Struct tag -> Some tag | _ -> None
@@ -148,14 +147,14 @@ let rec to_ctype (ct_ : ctype) =
     | Struct t -> Struct t
     | Union t -> Union t
     | Byte -> Byte
-    | Function ((ret_q, ret_ct), args, variadic) ->
+    | Function (ret_ct, args, variadic) ->
       let args =
         List.map
           (fun (arg_ct, is_reg) -> (Ctype.no_qualifiers, to_ctype arg_ct, is_reg))
           args
       in
       let ret_ct = to_ctype ret_ct in
-      Function ((ret_q, ret_ct), args, variadic)
+      Function (ret_ct, args, variadic)
   in
   Ctype ([], ct_)
 
@@ -171,7 +170,7 @@ let rec of_ctype (Ctype.Ctype (_, ct_)) =
   | Ctype.Array (ct, nopt) ->
     let@ ct = of_ctype ct in
     return (Array (ct, Option.map Z.to_int nopt))
-  | Ctype.Function ((ret_q, ret_ct), args, variadic) ->
+  | Ctype.Function (ret_ct, args, variadic) ->
     let@ args =
       ListM.mapM
         (fun (_arg_q, arg_ct, is_reg) ->
@@ -180,13 +179,13 @@ let rec of_ctype (Ctype.Ctype (_, ct_)) =
         args
     in
     let@ ret_ct = of_ctype ret_ct in
-    return (Function ((ret_q, ret_ct), args, variadic))
+    return (Function (ret_ct, args, variadic))
   (* The meaning of a function with no parameters depends on the version of C,
      but here we treat it as if it really has no parameter (i.e., like `void`)
      which is what more recent versions of the standard do. *)
-  | Ctype.FunctionNoParams (ret_q, ret_ct) ->
+  | Ctype.FunctionNoParams ret_ct ->
     let@ ret_ct = of_ctype ret_ct in
-    return (Function ((ret_q, ret_ct), [], false))
+    return (Function (ret_ct, [], false))
   | Ctype.Pointer (_qualifiers, ctype) ->
     let@ t = of_ctype ctype in
     return (Pointer t)
@@ -203,9 +202,9 @@ let of_ctype_unsafe loc ct =
   | None ->
     Tools.unsupported
       loc
-      (!^"Unsupported C-type" ^^^ Cerb_frontend.Pp_core_ctype.pp_ctype ct)
+      (!^"Unsupported C-type" ^^^ Pp_ail.pp_ctype_core ct)
 
 
-let pp t = Pp_core_ctype.pp_ctype (to_ctype t)
+let pp t = Pp_ail.pp_ctype_core (to_ctype t)
 
 let is_integer_type = function Integer it -> Some it | _ -> None

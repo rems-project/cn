@@ -65,7 +65,7 @@ let is_remt_iop = function Cerb_frontend.Core.IOpRem_t -> true | _ -> false
 type 'TY pexpr_ =
   | PEsym of Sym.t
   | PEval of 'TY value
-  | PEconstrained of (Cerb_frontend.Mem.mem_iv_constraint * 'TY pexpr) list
+  (* | PEconstrained of (Cerb_frontend.Mem.mem_iv_constraint * 'TY pexpr) list *)
   | PEundef of Locations.t * Cerb_frontend.Undefined.undefined_behaviour
   | PEerror of string * 'TY pexpr
   | PEctor of ctor * 'TY pexpr list
@@ -109,30 +109,30 @@ type 'TY action_ =
   | CreateReadOnly of 'TY pexpr * act * 'TY pexpr * Cerb_frontend.Symbol.prefix
   | Alloc of 'TY pexpr * 'TY pexpr * Cerb_frontend.Symbol.prefix
   | Kill of m_kill_kind * 'TY pexpr
-  | Store of bool * act * 'TY pexpr * 'TY pexpr * Cerb_frontend.Cmm_csem.memory_order
-  | Load of act * 'TY pexpr * Cerb_frontend.Cmm_csem.memory_order
+  | Store of bool * act * 'TY pexpr * 'TY pexpr * Cerb_frontend.Cmm.memory_order
+  | Load of act * 'TY pexpr * Cerb_frontend.Cmm.memory_order
   | RMW of
       act
       * 'TY pexpr
       * 'TY pexpr
       * 'TY pexpr
-      * Cerb_frontend.Cmm_csem.memory_order
-      * Cerb_frontend.Cmm_csem.memory_order
-  | Fence of Cerb_frontend.Cmm_csem.memory_order
+      * Cerb_frontend.Cmm.memory_order
+      * Cerb_frontend.Cmm.memory_order
+  | Fence of Cerb_frontend.Cmm.memory_order
   | CompareExchangeStrong of
       act
       * 'TY pexpr
       * 'TY pexpr
       * 'TY pexpr
-      * Cerb_frontend.Cmm_csem.memory_order
-      * Cerb_frontend.Cmm_csem.memory_order
+      * Cerb_frontend.Cmm.memory_order
+      * Cerb_frontend.Cmm.memory_order
   | CompareExchangeWeak of
       act
       * 'TY pexpr
       * 'TY pexpr
       * 'TY pexpr
-      * Cerb_frontend.Cmm_csem.memory_order
-      * Cerb_frontend.Cmm_csem.memory_order
+      * Cerb_frontend.Cmm.memory_order
+      * Cerb_frontend.Cmm.memory_order
   | LinuxFence of Cerb_frontend.Linux.linux_memory_order
   | LinuxLoad of act * 'TY pexpr * Cerb_frontend.Linux.linux_memory_order
   | LinuxStore of act * 'TY pexpr * 'TY pexpr * Cerb_frontend.Linux.linux_memory_order
