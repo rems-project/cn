@@ -27,6 +27,13 @@ type 'a t_gen =
 
 and 'a member_types_gen = (Id.t * 'a t_gen) list
 
+let default_quantifier_bt =
+  if !cnBV then
+    Bits (Unsigned, 64)
+  else
+    Integer
+
+
 (* This seems to require that variables aren't simply unique to the constructor, but to
    the entire datatype declaration. This is weird, and is probably an arbitrary
    restriction that should be lifted, but it will require effort. *)

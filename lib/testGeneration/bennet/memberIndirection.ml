@@ -70,6 +70,9 @@ module Make (GT : GenTerms.T) = struct
       | CN_Some it' -> CN_Some (repl it')
       | IsSome it' -> IsSome (repl it')
       | GetOpt it' -> GetOpt (repl it')
+      | FromBytes (ct, it') -> FromBytes (ct, repl it')
+      | FromBytesInit (ct, it') -> FromBytesInit (ct, repl it')
+      | FromBytesGood (ct, it') -> FromBytesGood (ct, repl it')
     in
     IT (it_, bt, loc)
 

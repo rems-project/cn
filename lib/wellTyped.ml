@@ -1106,6 +1106,25 @@ module WT = struct
         let@ t = infer t in
         let@ bt = ensure_option_type ~reason:loc t in
         return (IT (GetOpt t, bt, loc))
+      | FromBytes (ct, t) ->
+        let@ () = WCT.is_ct loc ct in
+        let n = Memory.size_of_ctype ct in
+        let tbt = BT.Tuple (List.init n (fun _ -> Option MemByte)) in
+        let@ t = check loc tbt t in
+        let bt = Memory.bt_of_sct ct in
+        return (IT (FromBytes (ct, t), bt, loc))
+      | FromBytesInit (ct, t) ->
+        let@ () = WCT.is_ct loc ct in
+        let n = Memory.size_of_ctype ct in
+        let tbt = BT.Tuple (List.init n (fun _ -> Option MemByte)) in
+        let@ t = check loc tbt t in
+        return (IT (FromBytesInit (ct, t), BT.Bool, loc))
+      | FromBytesGood (ct, t) ->
+        let@ () = WCT.is_ct loc ct in
+        let n = Memory.size_of_ctype ct in
+        let tbt = BT.Tuple (List.init n (fun _ -> Option MemByte)) in
+        let@ t = check loc tbt t in
+        return (IT (FromBytesGood (ct, t), BT.Bool, loc))
     in
     Pp.debug 22 (lazy (Pp.item "Welltyped.WT.infer: inferred" (T.pp_with_typ result)));
     return result
@@ -1123,12 +1142,7 @@ module WT = struct
       fail (illtyped_index_term loc it (T.get_bt it) ~expected ~reason))
 end
 
-let default_quantifier_bt =
-  if !cnBV then
-    BT.Bits (Unsigned, 64)
-  else
-    Integer
-
+let default_quantifier_bt = BT.default_quantifier_bt
 
 (* Throws a warning when the given index term is not of type
    `default_quantifier_bt`. *)

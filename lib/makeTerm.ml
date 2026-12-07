@@ -570,12 +570,129 @@ let representable = value_check `Representable
 
 let good_pointer = value_check_pointer `Good
 
+let combine_prov_name = "combine_prov_uf"
+
+let combine_prov_s = Sym.fresh combine_prov_name
+
+let combine_prov_constr_name = "combine_prov_constr"
+
+let combine_prov_constr_s = Sym.fresh combine_prov_constr_name
+
 let combine_prov_constr_ loc ~provs ~combined =
   let[@warning "-8"] (p :: ps) = provs in
   let all_eq = and_ (List.map (fun p' -> eq_ (p, p') loc) ps) loc in
   impl_ (and_ [ isSome_ p loc; all_eq ] loc, eq_ (getOpt_ p loc, combined) loc) loc
 
+
 (* let combine_prov_constr_tuple_ loc ~provs ~combined = *)
 (*   let item_bt = BT.Option Alloc_id in *)
 (*   let provs = List.init 8 (fun i -> nthTuple_ ~item_bt (i, provs)) in *)
 (*   combine_prov_constr_ loc ~provs ~combined *)
+
+let integer_wrapI_value loc ity n =
+  assert (not !BT.cnBV);
+  let dlt =
+    z_
+      (Z.add (Z.sub (Memory.max_integer_type ity) (Memory.min_integer_type ity)) Z.one)
+      loc
+  in
+  let r = rem_f_ (n, dlt) loc in
+  ite_ (le_ (r, z_ (Memory.max_integer_type ity) loc) loc, r, sub_ (r, dlt) loc) loc
+
+
+(* FIXME this hard codes big endianness but this should be switchable *)
+let combine_bytes loc ~wrap ity bytes =
+  let bt = Memory.bt_of_sct (Integer ity) in
+  let shifted =
+    List.mapi
+      (fun i byte ->
+         let casted = cast_ bt (getOpt_ byte loc) loc in
+         let shift_amt = int_lit_ (i * 8) bt loc in
+         Terms.IT (Binop (ShiftLeft, casted, shift_amt), bt, loc))
+      bytes
+  in
+  let added =
+    List.fold_left (fun x y -> add_ (x, y) loc) (List.hd shifted) (List.tl shifted)
+  in
+  (* TODO: correct? *)
+  if wrap && not !BT.cnBV then integer_wrapI_value loc ity added else added
+
+
+let extr from ct bytes = List.(take (Memory.size_of_ctype ct) (drop from bytes))
+
+(* Returns the value obtained by interpreting the bytes at the C-type. *)
+let from_bytes_v loc struct_decls =
+  let open Memory in
+  let open List in
+  let rec aux bs = function
+    | Sctypes.Void | Function _ | Array (_, None) -> assert false
+    | Array (ct, Some n) ->
+      let results, lcs =
+        List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
+      in
+      let value =
+        make_array_ ~index_bt:BT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc
+      in
+      (value, List.concat lcs)
+    | Byte -> (hd bs, [])
+    | Union _tag -> (tuple_ bs loc, [])
+    | Struct tag ->
+      let mems, _fam = struct_members' (Sym.Map.find tag struct_decls) in
+      let results =
+        map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems
+      in
+      let mvs = List.map (fun (m, (mv, _lc)) -> (m, mv)) results in
+      let lcs = List.concat_map (fun (_m, (_mv, lc)) -> lc) results in
+      (struct__ tag mvs loc, lcs)
+    | Integer ity -> (combine_bytes loc ~wrap:true ity bs, [])
+    | Pointer _ ->
+      let addr = combine_bytes loc ~wrap:false (Unsigned Intptr_t) bs in
+      let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
+      let byte_provs = tuple_ (map get_prov bs) loc in
+      let allocid = apply_ combine_prov_s [ byte_provs ] Alloc_id loc in
+      let lc = apply_ combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc in
+      (addrAllocId_ ~addr ~allocid loc, [ lc ])
+  in
+  aux
+
+
+let from_bytes_value loc struct_decls bytes ct =
+  fst (from_bytes_v loc struct_decls bytes ct)
+
+
+let from_bytes_pointer_constrs loc struct_decls bytes ct =
+  snd (from_bytes_v loc struct_decls bytes ct)
+
+
+(* Returns the byte footprint that must be initialised for interpreting
+   the bytes at the C-type. *)
+let from_bytes_read_fp struct_decls =
+  let open Memory in
+  let open List in
+  let rec aux bs = function
+    | Sctypes.Void | Function _ | Array (_, None) -> assert false
+    | Array (ct, Some n) ->
+      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
+    | Struct tag ->
+      let mems, _fam = struct_members' (Sym.Map.find tag struct_decls) in
+      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
+    | Byte -> []
+    | Union _ -> []
+    | Integer _ -> bs
+    | Pointer _ -> bs
+  in
+  aux
+
+
+let from_bytes_fp_init loc sds bs ct =
+  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp sds bs ct)) loc
+
+
+let from_bytes_fp_good loc sds bs ct =
+  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp sds bs ct)) loc
+
+
+let tuple_components loc t =
+  List.mapi
+    (fun i item_bt -> nthTuple_ ~item_bt (i, t) loc)
+    (Option.get (BT.is_tuple_bt (get_bt t)))

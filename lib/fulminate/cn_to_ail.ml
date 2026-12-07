@@ -1632,6 +1632,9 @@ let rec cn_to_ail_expr_aux
   | CN_Some _ -> failwith (__LOC__ ^ ": TODO CN_Some")
   | IsSome _ -> failwith (__LOC__ ^ ": TODO IsSome")
   | GetOpt _ -> failwith (__LOC__ ^ ": TODO GetOpt")
+  | FromBytes _ -> failwith (__LOC__ ^ ": TODO FromBytes")
+  | FromBytesInit _ -> failwith (__LOC__ ^ ": TODO FromBytesInit")
+  | FromBytesGood _ -> failwith (__LOC__ ^ ": TODO FromBytesGood")
 
 
 let cn_to_ail_expr : type a. env -> spec_mode:spec_mode option -> TN.t -> a dest -> a =

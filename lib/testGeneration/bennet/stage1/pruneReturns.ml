@@ -89,6 +89,9 @@ module Make (AD : Domain.T) = struct
     | Tail t -> analyze_it_usage sym t
     | Representable (_, t) -> analyze_it_usage sym t
     | Good (_, t) -> analyze_it_usage sym t
+    | FromBytes (_, t) -> analyze_it_usage sym t
+    | FromBytesInit (_, t) -> analyze_it_usage sym t
+    | FromBytesGood (_, t) -> analyze_it_usage sym t
     | WrapI (_, t) -> analyze_it_usage sym t
     | Aligned { t; align } ->
       merge_analysis (analyze_it_usage sym t) (analyze_it_usage sym align)

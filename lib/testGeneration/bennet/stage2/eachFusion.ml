@@ -52,6 +52,9 @@ module Make (AD : Domain.T) = struct
       | Struct (_, xits) | Record xits | Constructor (_, xits) ->
         List.for_all aux (List.map snd xits)
       | Match (it, pits) -> aux it && List.for_all aux (List.map snd pits)
+      | FromBytes (_ct, it) -> aux it
+      | FromBytesInit (_ct, it) -> aux it
+      | FromBytesGood (_ct, it) -> aux it
     in
     aux it
 

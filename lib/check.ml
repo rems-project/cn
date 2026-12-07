@@ -400,17 +400,6 @@ let known_function_pointer loc p =
      | `Inconsistent_context -> return `Inconsistent_context)
 
 
-let integer_wrapI_value loc ity n =
-  assert (not !cnBV);
-  let dlt =
-    z_
-      (Z.add (Z.sub (Memory.max_integer_type ity) (Memory.min_integer_type ity)) Z.one)
-      loc
-  in
-  let r = MT.rem_f_ (n, dlt) loc in
-  MT.ite_ (le_ (r, z_ (Memory.max_integer_type ity) loc) loc, r, sub_ (r, dlt) loc) loc
-
-
 let integer_wrapI loc ity n =
   assert (not !cnBV);
   let@ provable = provable loc in
@@ -1546,24 +1535,6 @@ let rec cn_prog_sub_let f = function
   | Pure (loc, x) -> return (loc, x)
 
 
-(* FIXME this hard codes big endianness but this should be switchable *)
-let combine_bytes loc ~wrap ity bytes =
-  let bt = Memory.bt_of_sct (Integer ity) in
-  let shifted =
-    List.mapi
-      (fun i byte ->
-         let casted = cast_ bt (getOpt_ byte loc) loc in
-         let shift_amt = int_lit_ (i * 8) bt loc in
-         Terms.IT (Binop (ShiftLeft, casted, shift_amt), bt, loc))
-      bytes
-  in
-  let added =
-    List.fold_left (fun x y -> MT.add_ (x, y) loc) (List.hd shifted) (List.tl shifted)
-  in
-  (* TODO: correct? *)
-  if wrap && not !cnBV then integer_wrapI_value loc ity added else added
-
-
 let check_all_bytes_specified loc bytes =
   let all_some = and_ (List.map (fun b -> isSome_ b loc) bytes) loc in
   let lc = LC.T all_some in
@@ -1574,72 +1545,6 @@ let check_all_bytes_specified loc bytes =
     fail (fun ctxt ->
       { loc; msg = Converting_from_unspecified_bytes { constr = lc; ctxt; model } })
   | `True -> return ()
-
-
-let extr from ct bytes = take (Memory.size_of_ctype ct) (drop from bytes)
-
-(* Returns the value obtained by interpreting the bytes at the C-type. *)
-let from_bytes_v loc (g : Global.t) =
-  let open Memory in
-  let rec aux bs = function
-    | Sctypes.Void | Function _ | Array (_, None) -> assert false
-    | Array (ct, Some n) ->
-      let results, lcs =
-        List.split (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-      in
-      let value =
-        make_array_ ~index_bt:WT.default_quantifier_bt ~item_bt:(bt_of_sct ct) results loc
-      in
-      (value, List.concat lcs)
-    | Byte -> (hd bs, [])
-    | Union _tag -> (tuple_ bs loc, [])
-    | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.struct_decls) in
-      let results =
-        map (fun { offset; member; ct; _ } -> (member, aux (extr offset ct bs) ct)) mems
-      in
-      let mvs = List.map (fun (m, (mv, _lc)) -> (m, mv)) results in
-      let lcs = List.concat_map (fun (_m, (_mv, lc)) -> lc) results in
-      (struct__ tag mvs loc, lcs)
-    | Integer ity -> (combine_bytes loc ~wrap:true ity bs, [])
-    | Pointer _ ->
-      let addr = combine_bytes loc ~wrap:false (Unsigned Intptr_t) bs in
-      let get_prov b = cast_ (BT.Option Alloc_id) (getOpt_ b loc) loc in
-      let byte_provs = tuple_ (map get_prov bs) loc in
-      let allocid = apply_ Builtins.combine_prov_s [ byte_provs ] Alloc_id loc in
-      let lc =
-        apply_ Builtins.combine_prov_constr_s [ byte_provs; allocid ] BT.Bool loc
-      in
-      (MT.addrAllocId_ ~addr ~allocid loc, [ lc ])
-  in
-  aux
-
-
-(* Returns the byte footprint that must be initialised for interpreting
-   the bytes at the C-type. *)
-let from_bytes_read_fp (g : Global.t) =
-  let open Memory in
-  let rec aux bs = function
-    | Sctypes.Void | Function _ | Array (_, None) -> assert false
-    | Array (ct, Some n) ->
-      concat (init n (fun i -> aux (extr (array_cell_offset ct i) ct bs) ct))
-    | Struct tag ->
-      let mems, _fam = struct_members' (Sym.Map.find tag g.Global.struct_decls) in
-      concat_map (fun { offset; ct; _ } -> aux (extr offset ct bs) ct) mems
-    | Byte -> []
-    | Union _ -> []
-    | Integer _ -> bs
-    | Pointer _ -> bs
-  in
-  aux
-
-
-let from_bytes_fp_init loc g bs ct =
-  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
-
-
-let from_bytes_fp_good loc g bs ct =
-  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
 
 
 let rec check_expr
@@ -2322,9 +2227,13 @@ let rec check_expr
                 return b
               in
               let@ bytes = ListM.mapiM do_byte (bytes_list pred.pointer ct Init loc) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_init loc global bytes ct)) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_good loc global bytes ct)) in
-              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let@ () =
+                add_c loc (LC.T (from_bytes_fp_init loc global.struct_decls bytes ct))
+              in
+              let@ () =
+                add_c loc (LC.T (from_bytes_fp_good loc global.struct_decls bytes ct))
+              in
+              let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
               add_c loc (LC.T (eq_ (fb_value, value) loc)))
          | From ->
@@ -2339,9 +2248,11 @@ let rec check_expr
             | Uninit -> add_r loc (P pred, O (default_ (Memory.bt_of_sct ct) here))
             | Init ->
               let@ () =
-                check_all_bytes_specified loc (from_bytes_read_fp global bytes ct)
+                check_all_bytes_specified
+                  loc
+                  (from_bytes_read_fp global.struct_decls bytes ct)
               in
-              let fb_value, fb_lcs = from_bytes_v loc global bytes ct in
+              let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
               add_r loc (P pred, O fb_value)))
       | Have _lc ->

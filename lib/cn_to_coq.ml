@@ -285,6 +285,9 @@ let it_to_itp_ir global it b =
     | Terms.MapDef (_, _) -> CI.ITP_unsupported_pure "Unsupported map def"
     | Terms.CN_None _ | Terms.CN_Some _ | Terms.IsSome _ | Terms.GetOpt _ ->
       CI.ITP_unsupported_pure "Unsupported map def" (* TODO(HK): added for plumbing *)
+    | Terms.FromBytes _ -> CI.ITP_unsupported_pure "Unsupported from_bytes"
+    | Terms.FromBytesInit _ -> CI.ITP_unsupported_pure "Unsupported from_bytes_init"
+    | Terms.FromBytesGood _ -> CI.ITP_unsupported_pure "Unsupported from_bytes_good"
   in
   f b it
 
