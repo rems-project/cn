@@ -968,6 +968,12 @@ let rec translate_term s iterm =
     translate_term s (MT.int_lit_ (Memory.size_of_ctype ct) (get_bt iterm) loc)
   | Representable (ct, t) -> translate_term s (representable struct_decls ct t loc)
   | Good (ct, t) -> translate_term s (good_value struct_decls ct t loc)
+  | FromBytes (ct, t) ->
+    translate_term s (from_bytes_value loc struct_decls (tuple_components loc t) ct)
+  | FromBytesInit (ct, t) ->
+    translate_term s (from_bytes_fp_init loc struct_decls (tuple_components loc t) ct)
+  | FromBytesGood (ct, t) ->
+    translate_term s (from_bytes_fp_good loc struct_decls (tuple_components loc t) ct)
   | Aligned t ->
     let addr = addr_ t.t loc in
     assert (BT.equal (get_bt addr) (get_bt t.align));

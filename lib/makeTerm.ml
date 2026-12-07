@@ -655,11 +655,11 @@ let from_bytes_v loc struct_decls =
   in
   aux
 
-let from_bytes_value loc struct_decls ct bytes =
-  fst (from_bytes_v loc struct_decls ct bytes)
+let from_bytes_value loc struct_decls bytes ct =
+  fst (from_bytes_v loc struct_decls bytes ct)
 
-let from_bytes_pointer_constrs loc struct_decls ct bytes =
-  snd (from_bytes_v loc struct_decls ct bytes)
+let from_bytes_pointer_constrs loc struct_decls bytes ct =
+  snd (from_bytes_v loc struct_decls bytes ct)
 
 
 (* Returns the byte footprint that must be initialised for interpreting
@@ -682,9 +682,16 @@ let from_bytes_read_fp struct_decls =
   aux
 
 
-let from_bytes_fp_init loc g bs ct =
-  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp g bs ct)) loc
+let from_bytes_fp_init loc sds bs ct =
+  and_ (List.map (fun b -> isSome_ b loc) (from_bytes_read_fp sds bs ct)) loc
 
 
-let from_bytes_fp_good loc g bs ct =
-  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp g bs ct)) loc
+let from_bytes_fp_good loc sds bs ct =
+  and_ (List.map (fun b -> good_ (Byte, b) loc) (from_bytes_read_fp sds bs ct)) loc
+
+
+
+let tuple_components loc t =
+  List.mapi (fun i item_bt -> 
+    nthTuple_ ~item_bt (i, t) loc
+  ) (Option.get (BT.is_tuple_bt (get_bt t)))
