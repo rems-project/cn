@@ -457,7 +457,8 @@ module Make (AD : Domain.T) = struct
       | CN_Some _ -> Error "todo: CN_Some"
       | IsSome _ -> Error "todo: IsSome"
       | GetOpt _ -> Error "todo: GetOpt"
-      | (FromBytes _ | FromBytesInit _ | FromBytesGood _) -> Error "todo: FromBytes/FromBytesInit/FromBytesGood"
+      | FromBytes _ | FromBytesInit _ | FromBytesGood _ ->
+        Error "todo: FromBytes/FromBytesInit/FromBytesGood"
 
 
     let eval_term_strictly (prog5 : unit Mucore.file) (it : T.t) : (T.t, string) result =

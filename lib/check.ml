@@ -400,7 +400,6 @@ let known_function_pointer loc p =
      | `Inconsistent_context -> return `Inconsistent_context)
 
 
-
 let integer_wrapI loc ity n =
   assert (not !cnBV);
   let@ provable = provable loc in
@@ -1536,7 +1535,6 @@ let rec cn_prog_sub_let f = function
   | Pure (loc, x) -> return (loc, x)
 
 
-
 let check_all_bytes_specified loc bytes =
   let all_some = and_ (List.map (fun b -> isSome_ b loc) bytes) loc in
   let lc = LC.T all_some in
@@ -1547,8 +1545,6 @@ let check_all_bytes_specified loc bytes =
     fail (fun ctxt ->
       { loc; msg = Converting_from_unspecified_bytes { constr = lc; ctxt; model } })
   | `True -> return ()
-
-
 
 
 let rec check_expr
@@ -2231,8 +2227,12 @@ let rec check_expr
                 return b
               in
               let@ bytes = ListM.mapiM do_byte (bytes_list pred.pointer ct Init loc) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_init loc global.struct_decls bytes ct)) in
-              let@ () = add_c loc (LC.T (from_bytes_fp_good loc global.struct_decls bytes ct)) in
+              let@ () =
+                add_c loc (LC.T (from_bytes_fp_init loc global.struct_decls bytes ct))
+              in
+              let@ () =
+                add_c loc (LC.T (from_bytes_fp_good loc global.struct_decls bytes ct))
+              in
               let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in
               add_c loc (LC.T (eq_ (fb_value, value) loc)))
@@ -2248,7 +2248,9 @@ let rec check_expr
             | Uninit -> add_r loc (P pred, O (default_ (Memory.bt_of_sct ct) here))
             | Init ->
               let@ () =
-                check_all_bytes_specified loc (from_bytes_read_fp global.struct_decls bytes ct)
+                check_all_bytes_specified
+                  loc
+                  (from_bytes_read_fp global.struct_decls bytes ct)
               in
               let fb_value, fb_lcs = from_bytes_v loc global.struct_decls bytes ct in
               let@ () = add_c loc (LC.T (and_ fb_lcs here)) in

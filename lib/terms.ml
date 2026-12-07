@@ -371,8 +371,10 @@ let pp
     | IsSome t -> c_app !^"is_some" [ aux 0 t ]
     | GetOpt t -> c_app !^"get_opt" [ aux 0 t ]
     | FromBytes (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
-    | FromBytesInit (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
-    | FromBytesGood (ct, t) -> c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
+    | FromBytesInit (ct, t) ->
+      c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
+    | FromBytesGood (ct, t) ->
+      c_app (!^"from_bytes" ^^ angles (Sctypes.pp ct)) [ aux 0 t ]
   in
   fun (it : 'bt annot) -> aux prec it
 
@@ -499,9 +501,12 @@ let rec dtree (IT (it_, bt, loc)) =
     | CN_Some it -> Dnode (pp_ctor "Some", [ dtree it ])
     | IsSome it -> Dnode (pp_ctor "IsSome", [ dtree it ])
     | GetOpt it -> Dnode (pp_ctor "GetOpt", [ dtree it ])
-    | FromBytes (ct, it) -> Dnode (pp_ctor "FromBytes", [ Dleaf (Sctypes.pp ct); dtree it ] )
-    | FromBytesInit (ct, it) -> Dnode (pp_ctor "FromBytesInit", [ Dleaf (Sctypes.pp ct); dtree it ] )
-    | FromBytesGood (ct, it) -> Dnode (pp_ctor "FromBytesGood", [ Dleaf (Sctypes.pp ct); dtree it ] )
+    | FromBytes (ct, it) ->
+      Dnode (pp_ctor "FromBytes", [ Dleaf (Sctypes.pp ct); dtree it ])
+    | FromBytesInit (ct, it) ->
+      Dnode (pp_ctor "FromBytesInit", [ Dleaf (Sctypes.pp ct); dtree it ])
+    | FromBytesGood (ct, it) ->
+      Dnode (pp_ctor "FromBytesGood", [ Dleaf (Sctypes.pp ct); dtree it ])
   in
   let loc_doc = Pp.parens !^(Locations.to_string loc) in
   match dtree with
@@ -719,7 +724,6 @@ let rec subst
   | FromBytesGood (ct, it) -> IT (FromBytesGood (ct, subst bteq su it), bt, loc)
 
 
-
 and alpha_rename bteq s body =
   let s' = Sym.fresh_same s in
   (s', subst bteq (make_rename bteq ~from:s ~to_:s') body)
@@ -821,7 +825,6 @@ let rec fold_ f binders acc = function
   | FromBytes (_ct, t) -> fold f binders acc t
   | FromBytesInit (_ct, t) -> fold f binders acc t
   | FromBytesGood (_ct, t) -> fold f binders acc t
-
 
 
 and fold f binders acc (IT (term_, _bt, loc)) =

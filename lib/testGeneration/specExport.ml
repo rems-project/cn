@@ -406,9 +406,10 @@ and json_of_term (t : BT.t Terms.term) : json =
   | IsSome x -> newtype_variant "IsSome" (json_of_it x)
   | GetOpt x -> newtype_variant "GetOpt" (json_of_it x)
   | FromBytes (ct, x) -> tuple_variant "FromBytes" [ json_of_sct ct; json_of_it x ]
-  | FromBytesInit (ct, x) -> tuple_variant "FromBytesInit" [ json_of_sct ct; json_of_it x ]
-  | FromBytesGood (ct, x) -> tuple_variant "FromBytesGood" [ json_of_sct ct; json_of_it x ]
-
+  | FromBytesInit (ct, x) ->
+    tuple_variant "FromBytesInit" [ json_of_sct ct; json_of_it x ]
+  | FromBytesGood (ct, x) ->
+    tuple_variant "FromBytesGood" [ json_of_sct ct; json_of_it x ]
 
 
 (* ------------------------------------------------- constraints, requests *)

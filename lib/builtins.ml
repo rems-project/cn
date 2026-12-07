@@ -157,7 +157,11 @@ let addr_eq_def : builtin_fn_def =
 
 let ((_, combine_prov_s, _) as combine_prov_def) =
   let arg_bt = BT.Tuple (List.init 8 (fun _ -> BT.Option Alloc_id)) in
-  uf_function MT.combine_prov_name ~sym:MT.combine_prov_s [ (Sym.fresh "ps", arg_bt) ] Alloc_id
+  uf_function
+    MT.combine_prov_name
+    ~sym:MT.combine_prov_s
+    [ (Sym.fresh "ps", arg_bt) ]
+    Alloc_id
 
 
 let ((_, combine_prov_constr_s, _) as combine_prov_constr_def) =

@@ -1144,7 +1144,6 @@ end
 
 let default_quantifier_bt = BT.default_quantifier_bt
 
-
 (* Throws a warning when the given index term is not of type
    `default_quantifier_bt`. *)
 let warn_when_not_quantifier_bt
