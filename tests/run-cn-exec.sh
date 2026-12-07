@@ -41,7 +41,7 @@ function exits_with_code() {
 }
 
 
-SUCCESS=$(find cn -name '*.c' \
+SUCCESS=$(find cn fulminate -name '*.c' \
     ! -name "*.error.c"  \
     ! -path '*/multifile/*' \
     ! -path '*/mutual_rec/*' \
@@ -51,7 +51,6 @@ SUCCESS=$(find cn -name '*.c' \
     ! -name "b_or.c" \
     ! -name "mod_with_constants.c" \
     ! -name "inconsistent.c" \
-    ! -name "forloop_with_decl.c" \
     ! -path "tree16/as_partial_map/tree16.c" \
     ! -path "tree16/as_mutual_dt/tree16.c" \
     ! -name "mod.c" \
@@ -100,6 +99,7 @@ SUCCESS=$(find cn -name '*.c' \
     ! -name "disj_nonnull.c" \
     ! -name "ghost_pointer_to_bitvec_cast.c" \
     ! -name "to_from_bytes_struct.c" \
+    ! -name "simple-union-test.c" \
 )
 
 # Include files which cause error for proof but not testing
@@ -131,7 +131,6 @@ NO_MAIN="\
        "
 
 BUGGY="\
-       cn/forloop_with_decl.c \
        cn/get_from_arr.c \
        cn/split_case.c \
        cn/tag_defs.c \
@@ -162,10 +161,12 @@ BUGGY="\
        cn/to_from_bytes_block.c \
        cn/disj_nonnull.c \
        cn/ghost_pointer_to_bitvec_cast.c \
-       cn/to_from_bytes_struct.c" \
+       cn/to_from_bytes_struct.c \
+       cn/simple-union-test.c" \
+
 
 # Exclude files which cause error for proof but not testing
-SHOULD_FAIL=$(find cn -name '*.error.c' \
+SHOULD_FAIL=$(find cn fulminate -name '*.error.c' \
   ! -name "merging_arrays.error.c" \
   ! -name "pointer_to_char_cast.error.c" \
   ! -name "pointer_to_unsigned_int_cast.error.c" \

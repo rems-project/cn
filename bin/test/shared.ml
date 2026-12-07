@@ -211,6 +211,7 @@ let run
            ~accept_uninterp:false
            ~remove_uninterp
            ~experimental_ownership_stack_mode
+           ~keep_tag_definitions:false
            ~with_testing:true
            ~skip_and_only:(skip_fulminate, only_fulminate)
            ~disable_ghost_arg_failure:true

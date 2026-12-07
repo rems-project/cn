@@ -77,20 +77,28 @@ type state =
 
 type precedence =
   | Normal of int
-  | Cartesian of (bool * int * int)
+  | Cartesian of
+      { is_opener : bool;
+        (* An opener carries the position of its closer, a closer that of its opener *)
+        partner_pos : int * int;
+        is_declarator_inj : bool
+      }
 
 let compare_precedence p1 p2 =
   match (p1, p2) with
   | Normal x, Normal y -> Stdlib.compare x y
   | Normal _, Cartesian _ -> -1
   | Cartesian _, Normal _ -> 1
-  | Cartesian (true, _, _), Cartesian (false, _, _) -> -1
-  | Cartesian (false, _, _), Cartesian (true, _, _) -> 1
-  | Cartesian (s, x1, y1), Cartesian (_, x2, y2) ->
-    let coef = if s then -1 else 1 in
-    let cmp = Stdlib.compare x1 x2 in
-    let r = if cmp = 0 then Stdlib.compare y1 y2 else cmp in
-    coef * r
+  | Cartesian { is_opener = true; _ }, Cartesian { is_opener = false; _ } -> -1
+  | Cartesian { is_opener = false; _ }, Cartesian { is_opener = true; _ } -> 1
+  | Cartesian b1, Cartesian b2 ->
+    let r = Stdlib.compare b1.partner_pos b2.partner_pos in
+    if r <> 0 then
+      -r
+    else (
+      (* Around the same text, a declarator's brackets are the outer ones *)
+      let outer_first = Bool.compare b2.is_declarator_inj b1.is_declarator_inj in
+      if b1.is_opener then outer_first else -outer_first)
 
 
 let ident_of_line str =

@@ -227,26 +227,6 @@ void cn_assert(cn_bool cn_b, enum spec_mode spec_mode) {
   }
 }
 
-cn_bool cn_bool_and(cn_bool b1, cn_bool b2) {
-  return b1 && b2;
-}
-
-cn_bool cn_bool_or(cn_bool b1, cn_bool b2) {
-  return b1 || b2;
-}
-
-cn_bool cn_bool_implies(cn_bool b1, cn_bool b2) {
-  return !b1 || b2;
-}
-
-cn_bool cn_bool_not(cn_bool b) {
-  return !b;
-}
-
-cn_bool cn_bool_equality(cn_bool b1, cn_bool b2) {
-  return b1 == b2;
-}
-
 void* cn_ite(cn_bool b, void* e1, void* e2) {
   return b ? e1 : e2;
 }
@@ -685,38 +665,6 @@ cn_map* default_cn_map(void) {
   return map_create();
 }
 
-cn_bool default_cn_bool(void) {
-  return convert_to_cn_bool(false);
-}
-
-cn_bool cn_pointer_equality(cn_pointer i1, cn_pointer i2) {
-  return convert_to_cn_bool(i1 == i2);
-}
-
-cn_bool cn_pointer_is_null(cn_pointer p) {
-  return convert_to_cn_bool(p == NULL);
-}
-
-cn_bool cn_pointer_lt(cn_pointer p1, cn_pointer p2) {
-  return convert_to_cn_bool(p1 < p2);
-}
-
-cn_bool cn_pointer_le(cn_pointer p1, cn_pointer p2) {
-  return convert_to_cn_bool(p1 <= p2);
-}
-
-cn_bool cn_pointer_gt(cn_pointer p1, cn_pointer p2) {
-  return convert_to_cn_bool(p1 > p2);
-}
-
-cn_bool cn_pointer_ge(cn_pointer p1, cn_pointer p2) {
-  return convert_to_cn_bool(p1 >= p2);
-}
-
-cn_pointer cast_cn_pointer_to_cn_pointer(cn_pointer p) {
-  return p;
-}
-
 // Check if m2 is a subset of m1
 cn_bool cn_map_subset(cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
   if (ht_size(m1) != ht_size(m2))
@@ -748,18 +696,6 @@ cn_bool cn_map_equality(
       cn_map_subset(m2, m1, value_equality_fun));
 }
 
-cn_pointer convert_to_cn_pointer(const volatile void* ptr) {
-  return (void*)ptr;
-}
-
-void* convert_from_cn_pointer(cn_pointer cn_ptr) {
-  return cn_ptr;
-}
-
-cn_pointer default_cn_pointer(void) {
-  return convert_to_cn_pointer(0);
-}
-
 cn_alloc_id convert_to_cn_alloc_id(uint8_t i) {
   return i;
 }
@@ -770,24 +706,6 @@ cn_bool cn_alloc_id_equality(cn_alloc_id i1, cn_alloc_id i2) {
 
 cn_alloc_id default_cn_alloc_id(void) {
   return convert_to_cn_alloc_id(0);
-}
-
-cn_pointer cn_pointer_min(cn_pointer p, cn_pointer q) {
-  uintptr_t p_raw = (uintptr_t)convert_from_cn_pointer(p);
-  uintptr_t q_raw = (uintptr_t)convert_from_cn_pointer(q);
-  return convert_to_cn_pointer((void*)(p_raw < q_raw ? p_raw : q_raw));
-}
-
-cn_pointer cn_pointer_max(cn_pointer p, cn_pointer q) {
-  uintptr_t p_raw = (uintptr_t)convert_from_cn_pointer(p);
-  uintptr_t q_raw = (uintptr_t)convert_from_cn_pointer(q);
-  return convert_to_cn_pointer((void*)(p_raw > q_raw ? p_raw : q_raw));
-}
-
-cn_pointer cn_pointer_mod(cn_pointer ptr, cn_pointer n) {
-  uintptr_t ptr_raw = (uintptr_t)convert_from_cn_pointer(ptr);
-  uintptr_t n_raw = (uintptr_t)convert_from_cn_pointer(n);
-  return convert_to_cn_pointer((void*)(ptr_raw % n_raw));
 }
 
 struct cn_error_message_info* make_error_message_info_entry(const char* function_name,
@@ -981,6 +899,10 @@ int top_ghost_frame_tag(void) {
     return -1;
   }
   return ghost_frame_stack_top->ghost_args_type_tag;
+}
+
+void* top_ghost_frame(void) {
+  return ghost_frame_stack_top;
 }
 
 void pop_ghost_frame(void) {

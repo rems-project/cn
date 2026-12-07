@@ -193,11 +193,21 @@ static inline bool convert_from_cn_bool(cn_bool b) {
   return b;
 }
 void cn_assert(cn_bool cn_b, enum spec_mode spec_mode);
-cn_bool cn_bool_and(cn_bool b1, cn_bool b2);
-cn_bool cn_bool_or(cn_bool b1, cn_bool b2);
-cn_bool cn_bool_not(cn_bool b);
-cn_bool cn_bool_implies(cn_bool b1, cn_bool b2);
-cn_bool cn_bool_equality(cn_bool b1, cn_bool b2);
+static inline cn_bool cn_bool_and(cn_bool b1, cn_bool b2) {
+  return b1 && b2;
+}
+static inline cn_bool cn_bool_or(cn_bool b1, cn_bool b2) {
+  return b1 || b2;
+}
+static inline cn_bool cn_bool_not(cn_bool b) {
+  return !b;
+}
+static inline cn_bool cn_bool_implies(cn_bool b1, cn_bool b2) {
+  return !b1 || b2;
+}
+static inline cn_bool cn_bool_equality(cn_bool b1, cn_bool b2) {
+  return b1 == b2;
+}
 void* cn_ite(cn_bool b, void* e1, void* e2);
 
 /* Unboxed CN values are boxed when stored as void* (in maps and ghost frames) */
@@ -237,16 +247,29 @@ cn_bool cn_map_equality(
   })
 #define convert_from_cn_map(arr, m, cntype, num_elements)                                \
   for (int __cn_i = 0; __cn_i < num_elements; __cn_i++) {                                \
-    (arr)[__cn_i] =                                                                      \
+    __typeof__((arr)[0]) __cn_elem =                                                     \
         convert_from_##cntype(cn_map_get_##cntype(m, convert_to_cn_integer(__cn_i)));    \
+    __builtin_memcpy((void*)&(arr)[__cn_i], &__cn_elem, sizeof(__cn_elem));              \
   }
 
-cn_bool cn_pointer_equality(cn_pointer i1, cn_pointer i2);
-cn_bool cn_pointer_is_null(cn_pointer);
-cn_bool cn_pointer_le(cn_pointer i1, cn_pointer i2);
-cn_bool cn_pointer_lt(cn_pointer i1, cn_pointer i2);
-cn_bool cn_pointer_ge(cn_pointer i1, cn_pointer i2);
-cn_bool cn_pointer_gt(cn_pointer i1, cn_pointer i2);
+static inline cn_bool cn_pointer_equality(cn_pointer i1, cn_pointer i2) {
+  return convert_to_cn_bool(i1 == i2);
+}
+static inline cn_bool cn_pointer_is_null(cn_pointer p) {
+  return convert_to_cn_bool(p == (void*)0);
+}
+static inline cn_bool cn_pointer_le(cn_pointer p1, cn_pointer p2) {
+  return convert_to_cn_bool(p1 <= p2);
+}
+static inline cn_bool cn_pointer_lt(cn_pointer p1, cn_pointer p2) {
+  return convert_to_cn_bool(p1 < p2);
+}
+static inline cn_bool cn_pointer_ge(cn_pointer p1, cn_pointer p2) {
+  return convert_to_cn_bool(p1 >= p2);
+}
+static inline cn_bool cn_pointer_gt(cn_pointer p1, cn_pointer p2) {
+  return convert_to_cn_bool(p1 > p2);
+}
 
 #define cn_pointer_deref(CN_PTR, CTYPE) *((CTYPE*)CN_PTR)
 
@@ -432,7 +455,9 @@ static inline int ipow(int base, int exp) {
   }
 
 cn_map* default_cn_map(void);
-cn_bool default_cn_bool(void);
+static inline cn_bool default_cn_bool(void) {
+  return convert_to_cn_bool(0);
+}
 
 #define CN_GEN_MAP_GET(CNTYPE)                                                           \
   static inline void* cn_map_get_##CNTYPE(cn_map* m, cn_integer key) {                   \
@@ -488,6 +513,7 @@ void push_ghost_frame(int tag, int size);
 void add_arg_to_ghost_frame(int i, void* ptr_to_ghost_arg);
 void* load_arg_from_ghost_frame(int i);
 int top_ghost_frame_tag(void);
+void* top_ghost_frame(void);
 void pop_ghost_frame(void);
 void free_ghost_frame_stack(void);
 void cn_ghost_arg_failure(void);
@@ -563,13 +589,33 @@ CN_GEN_PTR_CASTS_UNSIGNED(uint32_t, cn_bits_u32)
 CN_GEN_PTR_CASTS_UNSIGNED(uint64_t, cn_bits_u64)
 CN_GEN_PTR_CASTS_SIGNED(signed long, cn_integer)
 
-cn_pointer convert_to_cn_pointer(const volatile void* ptr);
-void* convert_from_cn_pointer(cn_pointer cn_ptr);
-cn_pointer cn_pointer_min(cn_pointer p, cn_pointer q);
-cn_pointer cn_pointer_max(cn_pointer p, cn_pointer q);
-cn_pointer cn_pointer_mod(cn_pointer ptr, cn_pointer n);
-cn_pointer cast_cn_pointer_to_cn_pointer(cn_pointer p);
-cn_pointer default_cn_pointer(void);
+static inline cn_pointer convert_to_cn_pointer(const volatile void* ptr) {
+  return (void*)ptr;
+}
+static inline void* convert_from_cn_pointer(cn_pointer cn_ptr) {
+  return cn_ptr;
+}
+static inline cn_pointer cn_pointer_min(cn_pointer p, cn_pointer q) {
+  uintptr_t p_raw = (uintptr_t)convert_from_cn_pointer(p);
+  uintptr_t q_raw = (uintptr_t)convert_from_cn_pointer(q);
+  return convert_to_cn_pointer((void*)(p_raw < q_raw ? p_raw : q_raw));
+}
+static inline cn_pointer cn_pointer_max(cn_pointer p, cn_pointer q) {
+  uintptr_t p_raw = (uintptr_t)convert_from_cn_pointer(p);
+  uintptr_t q_raw = (uintptr_t)convert_from_cn_pointer(q);
+  return convert_to_cn_pointer((void*)(p_raw > q_raw ? p_raw : q_raw));
+}
+static inline cn_pointer cn_pointer_mod(cn_pointer ptr, cn_pointer n) {
+  uintptr_t ptr_raw = (uintptr_t)convert_from_cn_pointer(ptr);
+  uintptr_t n_raw = (uintptr_t)convert_from_cn_pointer(n);
+  return convert_to_cn_pointer((void*)(ptr_raw % n_raw));
+}
+static inline cn_pointer cast_cn_pointer_to_cn_pointer(cn_pointer p) {
+  return p;
+}
+static inline cn_pointer default_cn_pointer(void) {
+  return convert_to_cn_pointer(0);
+}
 
 cn_alloc_id convert_to_cn_alloc_id(uint8_t i);
 cn_bool cn_alloc_id_equality(cn_alloc_id i1, cn_alloc_id i2);

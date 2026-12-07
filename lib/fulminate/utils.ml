@@ -154,11 +154,6 @@ let create_binding sym ctype =
   A.(sym, ((Cerb_location.unknown, Automatic, false), None, C.no_qualifiers, ctype))
 
 
-let find_ctype_from_bindings bindings sym =
-  let _, (_, _, _, ctype) = List.find (fun (sym', _) -> Sym.equal sym sym') bindings in
-  ctype
-
-
 let find_binding bindings sym = List.find (fun (sym', _) -> Sym.equal sym sym') bindings
 
 (* Decl_object of (storageDuration * bool) * maybe alignment * qualifiers * ctype*)
@@ -300,3 +295,12 @@ let separate_decls_and_assigns stats =
   in
   separate_decls_and_assigns_aux stats;
   (!decls, !modified_stats)
+
+
+(* FNV-1a hash of a string, in 30 bits *)
+let fnv1a_hash str =
+  let step h c =
+    let h = h lxor Char.code c in
+    h * 0x01000193 land 0xFFFFFFFF
+  in
+  String.fold_left step 0x811c9dc5 str land 0x3FFFFFFF

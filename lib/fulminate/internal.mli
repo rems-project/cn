@@ -3,6 +3,7 @@ open Cerb_frontend
 type executable_spec =
   { pre_post : (Symbol.sym * (string list * string list)) list;
     in_stmt : (Cerb_location.t * string list) list;
+    in_decl : (Cerb_location.t * string list) list;
     returns :
       (Cerb_location.t
       * (GenTypes.genTypeCategory AilSyntax.expression option * string list))
@@ -109,6 +110,14 @@ val generate_global_assignments
 val generate_fn_call_ghost_args_injs
   :  Cn_to_ail.env ->
   unit Mucore.file ->
+  (Cerb_location.t * string list) list
+
+val filter_out_anonymous_members
+  :  AilSyntax.sigma_tag_definition list ->
+  AilSyntax.sigma_tag_definition list
+
+val generate_tag_name_injs
+  :  AilSyntax.sigma_tag_definition list ->
   (Cerb_location.t * string list) list
 
 val generate_tag_definition_injs

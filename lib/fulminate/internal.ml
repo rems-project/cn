@@ -9,6 +9,7 @@ module OE = Ownership
 type executable_spec =
   { pre_post : (CF.Symbol.sym * (string list * string list)) list;
     in_stmt : (Cerb_location.t * string list) list;
+    in_decl : (Cerb_location.t * string list) list;
     returns :
       (Cerb_location.t * (CF.GenTypes.genTypeCategory A.expression option * string list))
         list
@@ -39,6 +40,8 @@ type stack_local_var_inj_info =
   { entry_ownership_str : string list;
     exit_ownership_str : string list;
     block_ownership_stmts : (Cerb_location.t * string list) list;
+    for_loop_entry_stmts : (Cerb_location.t * string list) list;
+    decl_ownership_injs : (Cerb_location.t * string list) list;
     return_ownership_stmts :
       (Cerb_location.t * (CF.GenTypes.genTypeCategory A.expression option * string list))
         list
@@ -50,7 +53,7 @@ let generate_stack_local_var_inj_strs
       fn_sym
       (sigm : _ CF.AilSyntax.sigma)
   =
-  let fn_ownership_stats_opt, (block_ownership_injs, gcc_injs, local_entry_injs) =
+  let fn_ownership_stats_opt, (block_local_injs : OE.block_local_injs) =
     OE.get_c_fn_local_ownership_checking_injs ~contains_user_spec cerb_conf fn_sym sigm
   in
   let (entry_ownership_str, exit_ownership_str), block_ownership_injs =
@@ -58,7 +61,7 @@ let generate_stack_local_var_inj_strs
     | Some (entry_ownership_bs_and_ss, exit_ownership_bs_and_ss) ->
       let entry_ownership_str = generate_ail_stat_strs entry_ownership_bs_and_ss in
       let exit_ownership_str = generate_ail_stat_strs exit_ownership_bs_and_ss in
-      ((entry_ownership_str, exit_ownership_str), block_ownership_injs)
+      ((entry_ownership_str, exit_ownership_str), block_local_injs.standard_injs)
     | None -> (([], []), [])
   in
   let rec get_return_and_non_return_injs return_ownership_stmts block_ownership_stmts
@@ -88,16 +91,19 @@ let generate_stack_local_var_inj_strs
   let return_ownership_stmts, block_ownership_stmts =
     get_return_and_non_return_injs [] [] block_ownership_injs
   in
-  (* <ctype> __cn_gcc_N = *)
+  (* <declaration of __cn_gcc_N> = *)
   let gcc_strs =
     List.map
       (fun (loc, (ctype, gcc_cn_ret_sym)) ->
-         let ctype_str =
+         let decl_str =
            doc_to_pretty_string
-             CF.Pp_ail.(with_executable_spec (pp_ctype C.no_qualifiers) ctype)
+             CF.Pp_ail.(
+               with_executable_spec
+                 (pp_ctype_declaration (pp_id_obj gcc_cn_ret_sym) C.no_qualifiers)
+                 ctype)
          in
-         (loc, [ ctype_str ^ " " ^ Sym.pp_string gcc_cn_ret_sym ^ " = " ]))
-      gcc_injs
+         (loc, [ decl_str ^ " = " ]))
+      block_local_injs.gcc_stat_as_expr_injs
   in
   (* int x = 1;  ->  int x = (c_add_to_ghost_state(&x, ..), 1); *)
   let local_entry_strs =
@@ -124,11 +130,44 @@ let generate_stack_local_var_inj_strs
              [ "(" ^ String.concat ", " entry_register_fcall_strs ^ ", " ^ cast_start ] );
            (get_end_loc inj.initialiser_loc, [ cast_end ^ ")" ])
          ])
-      local_entry_injs
+      (block_local_injs.local_entry_injs
+       @ List.concat_map
+           (fun (inj : OE.for_loop_inj_info) -> inj.entry_register_injs)
+           block_local_injs.for_loop_injs)
+  in
+  (* for (int i = 0; ..) { .. }
+     ->
+     {
+       const volatile void* cn_for_loop_N = 0;
+       cn_pointer i_addr_cn;
+       for (int i = (c_add_to_ghost_state(&i, sizeof(int), get_cn_stack_depth()),
+                     cn_for_loop_N = &i,
+                     i_addr_cn = convert_to_cn_pointer(&i),
+                     0); ..) { .. }
+       c_remove_from_ghost_state(cn_for_loop_N, sizeof(int));
+     }
+     with the braces and i_addr_cn only in functions with a spec *)
+  let for_loop_entry_stmts, for_loop_exit_stmts =
+    (* With a spec, <sym>_addr_cn is declared before the loop. Its name is fixed, so the loop is braced to stop two loops over the same variable in the same scope redeclaring it *)
+    let open_brace, close_brace =
+      if contains_user_spec then ([ "{" ], [ "}" ]) else ([], [])
+    in
+    List.split
+      (List.map
+         (fun (inj : OE.for_loop_inj_info) ->
+            ( ( get_start_loc inj.loc,
+                (* Declare ghost variables *)
+                open_brace @ generate_ail_stat_strs inj.entry_bs_and_ss ),
+              ( get_end_loc inj.loc,
+                (* Unmap from ghost state *)
+                generate_ail_stat_strs ([], inj.exit_ss) @ close_brace ) ))
+         block_local_injs.for_loop_injs)
   in
   { entry_ownership_str;
     exit_ownership_str;
-    block_ownership_stmts = block_ownership_stmts @ gcc_strs @ local_entry_strs;
+    block_ownership_stmts = block_ownership_stmts @ gcc_strs @ for_loop_exit_stmts;
+    for_loop_entry_stmts;
+    decl_ownership_injs = local_entry_strs;
     return_ownership_stmts
   }
 
@@ -172,17 +211,30 @@ let generate_c_loop_invariants
 let generate_fn_call_ghost_args_injs env (prog5 : unit Mucore.file) =
   List.concat
     (List.map
-       (fun (loc, ghost_args) ->
+       (fun (loc, returns_void, ghost_args) ->
+          (* f(x) -> ({ <push>; __auto_type __cn_ghost_ret = f(x); <check or pop>; __cn_ghost_ret; }) *)
+          let ret_sym_opt, before_call_bs_ss, after_call_bs_ss =
+            Cn_to_ail.cn_to_ail_cnprog_ghost_args
+              env
+              ~spec_mode:None
+                (* An unpopped frame is an error only if it is not the empty frame (i.e. ghost
+                   args were passed at this call site) *)
+              ~fail_if_not_popped:(not (List.is_empty ghost_args))
+              ~returns_void
+              ghost_args
+          in
+          let ret_assign =
+            match ret_sym_opt with
+            | Some ret_sym -> "__auto_type " ^ Sym.pp_string ret_sym ^ " = "
+            | None -> ""
+          in
           [ ( get_start_loc loc,
-              [ "(" ]
-              @ Utils.remove_last_semicolon
-                  (generate_ail_stat_strs
-                     (Cn_to_ail.cn_to_ail_cnprog_ghost_args
-                        env
-                        ~spec_mode:None
-                        ghost_args))
-              @ [ ", " ] );
-            (get_end_loc loc, [ ")" ])
+              [ "({ " ] @ generate_ail_stat_strs before_call_bs_ss @ [ ret_assign ] );
+            ( get_end_loc loc,
+              [ String.concat
+                  ""
+                  ([ "; " ] @ generate_ail_stat_strs after_call_bs_ss @ [ "})" ])
+              ] )
           ])
        (Extract.ghost_args_and_their_call_locs prog5))
 
@@ -307,8 +359,10 @@ let generate_c_specs_internal
   ( [ ( instrumentation.fn,
         (cn_spec_inj_info.pre_str @ entry_strs, exit_strs @ cn_spec_inj_info.post_str) )
     ],
-    cn_spec_inj_info.in_stmt_and_loop_inv_injs
-    @ stack_local_var_inj_info.block_ownership_stmts,
+    ( stack_local_var_inj_info.for_loop_entry_stmts
+      @ cn_spec_inj_info.in_stmt_and_loop_inv_injs
+      @ stack_local_var_inj_info.block_ownership_stmts,
+      stack_local_var_inj_info.decl_ownership_injs ),
     stack_local_var_inj_info.return_ownership_stmts )
 
 
@@ -380,9 +434,11 @@ let generate_c_specs
       prog5
   in
   let specs = List.map generate_c_spec instrumentation_list in
-  let pre_post, in_stmt, returns = Utils.list_split_three specs in
+  let pre_post, in_stmt_and_in_decl, returns = Utils.list_split_three specs in
+  let in_stmt, in_decl = List.split in_stmt_and_in_decl in
   { pre_post = List.concat pre_post;
     in_stmt = List.concat in_stmt;
+    in_decl = List.concat in_decl;
     returns = List.concat returns
   }
 
@@ -394,7 +450,7 @@ let generate_doc_from_ail_struct ail_struct =
 let generate_struct_decl_str (tag, (_, _, def)) =
   match def with
   | C.StructDef _ -> Printf.sprintf "struct %s;\n" (Sym.pp_string tag)
-  | UnionDef _ -> ""
+  | UnionDef _ -> Printf.sprintf "union %s;\n" (Sym.pp_string tag)
 
 
 let generate_c_records ail_structs =
@@ -489,7 +545,11 @@ let generate_ghost_enum prog5 =
     | L _ -> []
   in
   let bts = List.map bts_of_args_and_body args_and_body_list in
-  let _, ghost_argss = List.split (Extract.ghost_args_and_their_call_locs prog5) in
+  let ghost_argss =
+    List.map
+      (fun (_, _, ghost_args) -> ghost_args)
+      (Extract.ghost_args_and_their_call_locs prog5)
+  in
   let ail_ghost_enum = Cn_to_ail.cn_to_ail_ghost_enum bts ghost_argss in
   let doc = generate_doc_from_ail_struct ail_ghost_enum in
   doc_to_pretty_string doc
@@ -500,7 +560,7 @@ let generate_c_tag_def_strs c_structs =
 
 
 let generate_c_tag_decl_strs c_structs =
-  "/* ORIGINAL C STRUCT AND UNION DECLARATIONS */\n"
+  "\n/* ORIGINAL C STRUCT AND UNION DECLARATIONS */\n\n"
   :: List.map generate_struct_decl_str c_structs
 
 
@@ -869,6 +929,77 @@ let generate_global_assignments
     in
     let global_unmapping_str = generate_ail_stat_strs ([], global_unmapping_stmts_) in
     [ (main_sym, (init_str @ global_mapping_str, global_unmapping_str)) ]
+
+
+let filter_out_anonymous_members (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
+  let rec tags_of ctype =
+    match Utils.rm_ctype ctype with
+    | C.Struct sym | Union sym -> [ sym ]
+    | Array (ctype, _) | Pointer (_, ctype) -> tags_of ctype
+    | _ -> []
+  in
+  let member_ctypes ms = List.map (fun (_, (_, _, _, m_ctype)) -> m_ctype) ms in
+  let member_tags =
+    List.concat_map
+      (fun (_, (_, _, tag_def)) ->
+         let ctypes =
+           match tag_def with
+           | C.StructDef (ms, None) | UnionDef ms -> member_ctypes ms
+           | StructDef (ms, Some (FlexibleArrayMember (_, _, _, elem_ctype))) ->
+             elem_ctype :: member_ctypes ms
+         in
+         List.concat_map tags_of ctypes)
+      tag_defs
+  in
+  let is_anonymous_member (sym, (loc, _, _)) =
+    let is_untagged =
+      match sym with CF.Symbol.Symbol (_, _, SD_unnamed_tag _) -> true | _ -> false
+    in
+    let is_nested =
+      List.exists
+        (fun (sym', (loc', _, _)) ->
+           (not (Sym.equal sym sym')) && Utils.is_sub_location loc loc')
+        tag_defs
+    in
+    (* The inline type of a named member is untagged and nested too, but needs to be kept
+       for converting the associated member to its CN type -- see usage in Fulminate.main *)
+    is_untagged && is_nested && not (List.exists (Sym.equal sym) member_tags)
+  in
+  List.filter (fun tag_def -> not (is_anonymous_member tag_def)) tag_defs
+
+
+(* Give an untagged definition a tag, for generated code to name it:
+
+   typedef struct { int x; } T;
+   -->
+   typedef struct __cerbty_unnamed_tag_N { int x; } T; *)
+let generate_tag_name_injs (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
+  List.filter_map
+    (fun (sym, (loc, CF.Annot.Attrs attrs, tag_def)) ->
+       match (sym, Cerb_location.bbox [ loc ]) with
+       | CF.Symbol.Symbol (_, _, SD_unnamed_tag _), `Bbox (start_pos, _) ->
+         (* TODO: Fix for structs with attributes right before the { *)
+         if not (List.is_empty attrs) then (
+           Cerb_colour.with_colour
+             (fun () ->
+                print_endline
+                  Pp.(
+                    plain
+                      (Pp.item
+                         "--keep-tag-definitions: cannot give a tag to an untagged \
+                          definition with attributes"
+                         (!^"at" ^^^ Locations.pp loc))))
+             ();
+           exit 2);
+         let keyword =
+           match tag_def with CF.Ctype.StructDef _ -> "struct" | UnionDef _ -> "union"
+         in
+         let after_keyword =
+           Cerb_position.change_cnum start_pos (String.length keyword)
+         in
+         Some (Cerb_location.point after_keyword, [ " " ^ Pp.plain (CF.Pp_ail.pp_id sym) ])
+       | _ -> None)
+    tag_defs
 
 
 (* Needed for handling typedef definitions *)

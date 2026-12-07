@@ -964,6 +964,17 @@ let is_sym_obj_address sym =
 
 let is_sym_c_function_symbol env sym = Sym.Set.mem sym env.funs
 
+(* Filter out multi-dimensional arrays from CN struct mirrors.
+   TODO: support multi-dimensional array members in specs *)
+let cn_struct_members members =
+  List.filter
+    (fun (_, (_, _, _, ctype)) ->
+       match Sctypes.of_ctype ctype with
+       | Some (Sctypes.Array (Sctypes.Array _, _)) -> false
+       | _ -> true)
+    members
+
+
 let rec cn_to_ail_expr_aux
   : type a. env -> spec_mode:spec_mode option -> TN.t -> a dest -> a
   =
@@ -1155,6 +1166,7 @@ let rec cn_to_ail_expr_aux
     in
     (match tag_def with
      | C.StructDef (members, _) ->
+       let members = cn_struct_members members in
        let b1, s1, e1 = cn_to_ail_expr_aux env ~spec_mode struct_term PassBack in
        let b2, s2, e2 = cn_to_ail_expr_aux env ~spec_mode new_val PassBack in
        let res_sym = Sym.fresh_anon () in
@@ -2154,6 +2166,7 @@ let generate_struct_equality_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = if is_record then sym else generate_sym_with_suffix ~suffix:"_cn" sym in
     let cn_struct_ctype = mk_ctype C.(Struct cn_sym) in
     let cn_struct_ptr_ctype = mk_ctype C.(Pointer (C.no_qualifiers, cn_struct_ctype)) in
@@ -2250,6 +2263,7 @@ let generate_struct_default_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = if is_record then sym else generate_sym_with_suffix ~suffix:"_cn" sym in
     let fn_str = "default_struct_" ^ Sym.pp_string cn_sym in
     let cn_struct_ctype = C.(Struct cn_sym) in
@@ -2348,6 +2362,7 @@ let generate_struct_conversion_to_function
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let cn_struct_ctype = C.(Struct cn_sym) in
     let fn_sym = Sym.fresh (Option.get (get_conversion_to_fn_str (BT.Struct sym))) in
@@ -2405,12 +2420,23 @@ let generate_struct_conversion_to_function
   | C.UnionDef _ -> []
 
 
+(* struct s { const int c; int a[2]; };
+   ->
+   static struct s convert_from_struct_s_cn(struct s_cn* s)
+   {
+     struct s* __cn_res = &(struct s){ .c = convert_from_cn_integer(s->c) };
+     convert_from_cn_map(__cn_res->a, s->a, cn_integer, 2);
+     return *__cn_res;
+   }
+   __cn_res is allocated instead if an array member cannot be assigned, e.g.
+   const int a[2] *)
 let generate_struct_conversion_from_function
       ((sym, (_loc, _attrs, tag_def)) : A.sigma_tag_definition)
   : (A.sigma_declaration * 'a A.sigma_function_definition) list
   =
   match tag_def with
   | C.StructDef (members, _) ->
+    let members = cn_struct_members members in
     let cn_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let struct_ctype = mk_ctype C.(Struct sym) in
     let fn_sym = Sym.fresh (Option.get (get_conversion_from_fn_str (BT.Struct sym))) in
@@ -2422,42 +2448,120 @@ let generate_struct_conversion_from_function
     in
     (* Function body *)
     let res_sym = Sym.fresh "__cn_res" in
-    let res_binding = create_binding res_sym struct_ctype in
-    let res_assign = A.(AilSdeclaration [ (res_sym, None) ]) in
-    let generate_member_assignment (id, (_, _, _, ctype)) =
+    (* TODO: use Cerberus's AilTypesAux.has_const_member once the Cerberus pin has it *)
+    let rec has_const_member ctype =
+      match rm_ctype ctype with
+      | C.Struct tag ->
+        (match Pmap.lookup tag !Sctypes.tagDefs_ref with
+         | Some (_, C.StructDef (ms, _)) ->
+           List.exists
+             (fun (_, (_, _, qs, m_ctype)) -> qs.C.const || has_const_member m_ctype)
+             ms
+         | _ -> false)
+      | Array (elem_ctype, _) -> has_const_member elem_ctype
+      | _ -> false
+    in
+    let is_unassignable_array (_, (_, _, qs, ctype)) =
+      match rm_ctype ctype with
+      | C.Array (elem_ctype, _) -> qs.C.const || has_const_member elem_ctype
+      | _ -> false
+    in
+    let needs_allocation = List.exists is_unassignable_array members in
+    let is_array_member (_, (_, _, _, ctype)) =
+      match rm_ctype ctype with C.Array _ -> true | _ -> false
+    in
+    (* Before C23 a struct literal cannot be empty, so a struct with only array
+       members is declared without an initialiser *)
+    let has_initialiser = not (List.for_all is_array_member members) in
+    let should_be_pointer = needs_allocation || has_initialiser in
+    let res_binding =
+      create_binding
+        res_sym
+        (if should_be_pointer then
+           C.(mk_ctype_pointer no_qualifiers struct_ctype)
+         else
+           struct_ctype)
+    in
+    (* A member is given its value in the initialiser, as a const member cannot be
+       assigned. Any array member is filled in afterwards *)
+    let generate_member_initialiser (id, (_, _, _, ctype)) =
       let rhs = A.(AilEmemberofptr (mk_expr (AilEident param_sym), id)) in
       let sct_opt = Sctypes.of_ctype ctype in
       let sct =
         match sct_opt with Some t -> t | None -> failwith (__LOC__ ^ "Bad sctype")
       in
       let bt = Memory.bt_of_sct sct in
-      let lhs = A.(AilEmemberof (mk_expr (AilEident res_sym), id)) in
       match (bt, sct) with
       | BT.Map (_k_bt, v_bt), Sctypes.Array (_v_sct, Some sz) ->
+        let res = mk_expr A.(AilEident res_sym) in
+        let lhs =
+          A.(
+            if should_be_pointer then AilEmemberofptr (res, id) else AilEmemberof (res, id))
+        in
         let lhs = transform_if_union (bt, sct) lhs in
-        A.(
-          AilSexpr
-            (mk_expr
-               (AilEcall
-                  ( mk_expr
-                      (AilEident (Sym.fresh (Option.get (get_conversion_from_fn_str bt)))),
-                    List.map
-                      mk_expr
-                      [ lhs;
-                        rhs;
-                        AilEident
-                          (Sym.fresh
-                             (Option.get (get_underscored_typedef_string_from_bt v_bt)));
-                        AilEconst
-                          (ConstantInteger (IConstant (Z.of_int sz, Decimal, None)))
-                      ] ))))
+        ( None,
+          Some
+            A.(
+              AilSexpr
+                (mk_expr
+                   (AilEcall
+                      ( mk_expr
+                          (AilEident
+                             (Sym.fresh (Option.get (get_conversion_from_fn_str bt)))),
+                        List.map
+                          mk_expr
+                          [ lhs;
+                            rhs;
+                            AilEident
+                              (Sym.fresh
+                                 (Option.get
+                                    (get_underscored_typedef_string_from_bt v_bt)));
+                            AilEconst
+                              (ConstantInteger (IConstant (Z.of_int sz, Decimal, None)))
+                          ] )))) )
       | BT.Map _, _ -> failwith "unsupported map types"
-      | _ ->
-        let rhs = wrap_with_convert_from ~sct rhs bt in
-        A.(AilSexpr (mk_expr (AilEassign (mk_expr lhs, mk_expr rhs))))
+      | _ -> (Some (id, Some (mk_expr (wrap_with_convert_from ~sct rhs bt))), None)
     in
-    let member_assignments = List.map generate_member_assignment members in
-    let return_stmt = A.(AilSreturn (mk_expr (AilEident res_sym))) in
+    let initialisers_and_assignments = List.map generate_member_initialiser members in
+    let member_initialisers = List.filter_map fst initialisers_and_assignments in
+    let array_member_assignments = List.filter_map snd initialisers_and_assignments in
+    let struct_literal_addr =
+      A.(AilEunary (Address, mk_expr (AilEstruct (sym, member_initialisers))))
+    in
+    let copy_struct_literal =
+      A.(
+        AilSexpr
+          (mk_expr
+             (AilEcall
+                ( mk_expr (AilEident (Sym.fresh "__builtin_memcpy")),
+                  List.map
+                    mk_expr
+                    [ AilEident res_sym;
+                      struct_literal_addr;
+                      AilEsizeof (C.no_qualifiers, struct_ctype)
+                    ] ))))
+    in
+    (* How __cn_res is declared: allocated or not, with or without a struct literal *)
+    let res_stmts =
+      match (needs_allocation, has_initialiser) with
+      | true, true ->
+        A.
+          [ AilSdeclaration [ (res_sym, Some (mk_alloc_expr C.(Struct sym))) ];
+            copy_struct_literal
+          ]
+      | true, false ->
+        A.[ AilSdeclaration [ (res_sym, Some (mk_alloc_expr C.(Struct sym))) ] ]
+      | false, true ->
+        A.[ AilSdeclaration [ (res_sym, Some (mk_expr struct_literal_addr)) ] ]
+      | false, false -> A.[ AilSdeclaration [ (res_sym, None) ] ]
+    in
+    let res = A.(AilEident res_sym) in
+    let return_stmt =
+      A.(
+        AilSreturn
+          (mk_expr
+             (if should_be_pointer then AilEunary (Indirection, mk_expr res) else res)))
+    in
     (* Generating function declaration *)
     let decl =
       ( fn_sym,
@@ -2479,7 +2583,7 @@ let generate_struct_conversion_from_function
             A.(
               AilSblock
                 ( [ res_binding ],
-                  List.map mk_stmt ((res_assign :: member_assignments) @ [ return_stmt ])
+                  List.map mk_stmt (res_stmts @ array_member_assignments @ [ return_stmt ])
                 )) ) )
     in
     [ (decl, def) ]
@@ -2633,20 +2737,21 @@ let cn_to_ail_struct ((sym, (loc, attrs, tag_def)) : A.sigma_tag_definition)
   : A.sigma_tag_definition list
   =
   match tag_def with
-  | C.StructDef (members, opt) ->
+  | C.StructDef (members, _flexible_array_member) ->
+    let members = cn_struct_members members in
     let cn_struct_sym = generate_sym_with_suffix ~suffix:"_cn" sym in
     let new_members =
       List.map
-        (fun (id, (attrs, _alignment, qualifiers, ctype)) ->
+        (fun (id, (attrs, _alignment, _qualifiers, ctype)) ->
            let sct_opt = Sctypes.of_ctype ctype in
            let sct = match sct_opt with Some t -> t | None -> failwith "Bad sctype" in
            (* Don't carry alignment through -- may not necessarily match
             between C type and Fulminate representation *)
            let bt = Memory.bt_of_sct sct in
-           (id, (attrs, None, qualifiers, bt_to_ail_ctype bt)))
+           (id, (attrs, None, C.no_qualifiers, bt_to_ail_ctype bt)))
         members
     in
-    [ (cn_struct_sym, (loc, attrs, C.StructDef (new_members, opt))) ]
+    [ (cn_struct_sym, (loc, attrs, C.StructDef (new_members, None))) ]
   | C.UnionDef _ -> []
 
 
@@ -3832,16 +3937,63 @@ let cn_to_ail_ghost_enum spec_bts ghost_argss =
     { attr_ns = None; attr_id = Id.make here "enum"; attr_args = [] }
   in
   let attrs = CF.Annot.Attrs [ attr ] in
+  (* A tag has the same value in every instrumented file: a hash of its name *)
+  let values = List.map (fun id -> fnv1a_hash (Id.get_string id)) enum_member_ids in
+  if List.length (List.sort_uniq Int.compare values) <> List.length values then
+    failwith "Two ghost argument tags have the same value";
   let enum_members =
-    List.map
-      (fun id -> (id, (empty_attributes, None, C.no_qualifiers, mk_ctype C.Void)))
+    List.map2
+      (fun id v ->
+         (* Hacky way to initialise enum values in definition *)
+         ( Id.make here (Printf.sprintf "%s = %d" (Id.get_string id) v),
+           (empty_attributes, None, C.no_qualifiers, mk_ctype C.Void) ))
       enum_member_ids
+      values
   in
   let enum_tag_definition = C.(UnionDef enum_members) in
   (cn_ghost_enum_sym, (Cerb_location.unknown, attrs, enum_tag_definition))
 
 
-let cn_to_ail_cnprog_ghost_args env ~spec_mode ghost_args =
+(* Before the call:
+     void* __cn_ghost_frame_top = top_ghost_frame();
+     push_ghost_frame(<tag>, <number of ghost arguments>);
+     add_.._arg_to_ghost_frame(<i>, <ghost argument i>);
+   After the call:
+     if (top_ghost_frame() != __cn_ghost_frame_top) cn_ghost_arg_failure();
+     __cn_ghost_ret; *)
+let cn_to_ail_cnprog_ghost_args
+      env
+      ~spec_mode
+      ~fail_if_not_popped
+      ~returns_void
+      ghost_args
+  =
+  let fcall fname = mk_expr (A.AilEcall (mk_expr (A.AilEident (Sym.fresh fname)), [])) in
+  let top_sym = Sym.fresh "__cn_ghost_frame_top" in
+  let top_store_binding =
+    create_binding top_sym (mk_ctype C.(Pointer (no_qualifiers, mk_ctype Void)))
+  in
+  let top_store_decl =
+    A.(AilSdeclaration [ (top_sym, Some (fcall "top_ghost_frame")) ])
+  in
+  let was_frame_popped_check =
+    A.AilSif
+      ( mk_expr
+          (A.AilEbinary (fcall "top_ghost_frame", A.Ne, mk_expr (A.AilEident top_sym))),
+        mk_stmt
+          (A.AilSexpr
+             (fcall
+                (if fail_if_not_popped then "cn_ghost_arg_failure" else "pop_ghost_frame"))),
+        mk_stmt A.AilSskip )
+  in
+  (* The call's value is kept in a variable while the frame is checked: none for void *)
+  let ret_sym_opt, ret_value =
+    if returns_void then
+      (None, [])
+    else (
+      let ret_sym = Sym.fresh "__cn_ghost_ret" in
+      (Some ret_sym, [ A.AilSexpr (mk_expr (A.AilEident ret_sym)) ]))
+  in
   let ghost_args_type_tag_rhs =
     ail_of_enum_member_id (gen_ghost_enum_member_id_ghost_args ghost_args)
   in
@@ -3863,24 +4015,10 @@ let cn_to_ail_cnprog_ghost_args env ~spec_mode ghost_args =
          (fun i arg -> cn_to_ail_cnprog_ghost_arg env ~spec_mode i arg)
          ghost_args)
   in
-  let dummy_expr_as_stat =
-    A.(
-      AilSexpr
-        (mk_expr
-           (AilEcast
-              ( C.no_qualifiers,
-                mk_ctype C.Void,
-                mk_expr
-                  (AilEconst (ConstantInteger (IConstant (Z.of_int 0, Decimal, None)))) ))))
-  in
-  let ail_gcc_stmt =
-    A.AilEgcc_statement
-      ( List.concat bs,
-        List.map
-          mk_stmt
-          ([ push_ghost_frame_decl ] @ List.concat ss @ [ dummy_expr_as_stat ]) )
-  in
-  ([], [ A.AilSexpr (mk_expr ail_gcc_stmt) ])
+  ( ret_sym_opt,
+    ( [ top_store_binding ] @ List.concat bs,
+      [ top_store_decl ] @ [ push_ghost_frame_decl ] @ List.concat ss ),
+    ([], [ was_frame_popped_check ] @ ret_value) )
 
 
 let cn_to_ail_statements ~without_lemma_checks env ~spec_mode (loc, cn_progs) =
@@ -4461,7 +4599,10 @@ let rec cn_to_ail_pre_post_aux
     in
     let ail_executable_spec = wrap_spec_with_fulm_on_checks ail_executable_spec in
     let ail_executable_spec =
-      if disable_ghost_arg_failure then
+      if
+        disable_ghost_arg_failure
+        || ghost_idx = 0 (* Don't pop ghost frame if function has no ghost params *)
+      then
         ail_executable_spec
       else (
         let pop_ghost_frame_decl =
@@ -4501,7 +4642,10 @@ let cn_to_ail_pre_post
         internal
     in
     let ail_executable_spec =
-      if disable_ghost_arg_failure then
+      if
+        disable_ghost_arg_failure
+        || List.is_empty ghost_bts (* Don't check frame if function has no ghost params *)
+      then
         ail_executable_spec
       else (
         let ghost_spec_sym = Sym.fresh "ghost_spec" in

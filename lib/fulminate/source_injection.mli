@@ -2,10 +2,13 @@ open Cerb_frontend
 
 type precedence =
   | Normal of int
-  (* Cartesian (sign, x, y): ordered in (reverse if sign is true) lexicographic
-    order (larger x/y ==> smaller in ordering, i.e. higher precedence, and vice
-  versa) *)
-  | Cartesian of (bool * int * int)
+  (* One of a pair of brackets *)
+  | Cartesian of
+      { is_opener : bool;
+        (* An opener carries the position of its closer, a closer that of its opener *)
+        partner_pos : int * int;
+        is_declarator_inj : bool
+      }
 
 type 'a cn_injection =
   { orig_filename : string; (** The original file before preprocessing *)

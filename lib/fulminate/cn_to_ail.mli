@@ -280,5 +280,7 @@ val cn_to_ail_ghost_enum
 val cn_to_ail_cnprog_ghost_args
   :  env ->
   spec_mode:spec_mode option ->
+  fail_if_not_popped:bool ->
+  returns_void:bool ->
   Terms.Normal.t Cnprog.t list ->
-  AilSyntax.bindings * GenTypes.genTypeCategory AilSyntax.statement_ list
+  Sym.t option * ail_bindings_and_statements * ail_bindings_and_statements

@@ -353,11 +353,15 @@ let gen_single_stat_control_flow_injs statement =
   in
   let is_relevant_single_stat s =
     (* Only brace at points where a mapping or unmapping statement might have been injected, directly before or after *)
-    let is_single_stat_with_existing_inj A.{ node = s_; _ } =
+    let is_single_stat_with_existing_inj A.{ node = s_; desug_info; _ } =
       match s_ with
       | AilSreturn _ | AilSreturnVoid | AilSgoto _ (* covers continue as well *)
       | AilSbreak ->
         true
+      (* A for loop that declares variable(s) *)
+      | AilSblock (_, [ A.{ node = AilSdeclaration _; _ }; A.{ node = AilSwhile _; _ } ])
+        ->
+        (match desug_info.desug_case with Some Desug_forloop -> true | _ -> false)
       (* Check that label is an actual label from the source, and not one introduced in the Cerberus pipeline. *)
       | AilSlabel (_, _, label_annot_opt) -> Option.is_none label_annot_opt
       | _ -> false
@@ -418,7 +422,8 @@ let gen_single_stat_control_flow_injs statement =
       List.concat injs
   and aux_stmt (A.{ node = s_; _ } as stmt) =
     let is_forloop_body A.{ desug_info; _ } = desug_info.is_forloop_body in
-    (if is_forloop_body stmt then
+    (* Special-case bracing for single-statement bodies of for loops *)
+    (if is_forloop_body stmt && is_relevant_single_stat stmt then
        fun z -> gen_curly_braces_inj stmt.loc @ z
      else
        Fun.id)
@@ -450,9 +455,16 @@ let gen_single_stat_control_flow_injs statement =
              aux_stmt s
          in
          inj_e @ inj_s
-       | AilScase (_, (A.{ loc; _ } as s)) | AilScase_rangeGNU (_, _, (A.{ loc; _ } as s))
-         ->
+       | AilScase (_, (A.{ loc; _ } as s))
+       | AilScase_rangeGNU (_, _, (A.{ loc; _ } as s))
+       | AilSdefault (A.{ loc; _ } as s) ->
          if is_relevant_single_stat s then
+           gen_curly_braces_inj loc @ aux_stmt s
+         else
+           aux_stmt s
+       | AilSlabel (_, (A.{ loc; _ } as s), label_annot_opt) ->
+         let is_real_c_label = Option.is_none label_annot_opt in
+         if is_real_c_label && is_relevant_single_stat s then
            gen_curly_braces_inj loc @ aux_stmt s
          else
            aux_stmt s
@@ -463,7 +475,6 @@ let gen_single_stat_control_flow_injs statement =
              xs
          in
          List.concat injs
-       | AilSlabel (_, s, _) | AilSdefault s -> aux_stmt s
        | AilSreturn e | AilSexpr e | AilSreg_store (_, e) -> aux_expr e
        | AilSgoto _ | AilScontinue | AilSbreak | AilSskip | AilSreturnVoid | AilSpar _
        | AilSmarker _ | AilSasm _ ->
@@ -588,6 +599,7 @@ let main
       ~accept_uninterp
       ~remove_uninterp
       ~experimental_ownership_stack_mode
+      ~keep_tag_definitions
       ~with_testing
       ~skip_and_only
       ~disable_ghost_arg_failure
@@ -665,14 +677,35 @@ let main
     else
       generate_c_lemmas env remove_uninterp prog5
   in
+  let tag_defs_without_anonymous_members =
+    if keep_tag_definitions then
+      filter_out_anonymous_members sigm.tag_definitions
+    else
+      sigm.tag_definitions
+  in
+  (* Generated code at file scope cannot see a definition inside a function body *)
+  let tag_defs_to_generate_ghost_for =
+    if keep_tag_definitions then (
+      let in_function_body (_, (loc, _, _)) =
+        List.exists
+          (fun (_, (fn_loc, _, _, _, _)) -> Utils.is_sub_location loc fn_loc)
+          sigm.function_definitions
+      in
+      List.filter
+        (fun tag_def -> not (in_function_body tag_def))
+        tag_defs_without_anonymous_members)
+    else
+      tag_defs_without_anonymous_members
+  in
   let conversion_function_defs, conversion_function_decls =
-    generate_conversion_and_equality_functions env sigm
+    generate_conversion_and_equality_functions
+      env
+      { sigm with tag_definitions = tag_defs_to_generate_ghost_for }
   in
   let ownership_function_defs, ownership_function_decls =
     generate_ownership_functions without_ownership_checking (Cn_to_ail.owned_sctypes ())
   in
-  let ordered_ail_tag_defs = order_ail_tag_definitions sigm.tag_definitions in
-  let c_tag_defs = generate_c_tag_def_strs ordered_ail_tag_defs in
+  let ordered_ail_tag_defs = order_ail_tag_definitions tag_defs_to_generate_ghost_for in
   let cn_converted_struct_defs = generate_cn_versions_of_structs ordered_ail_tag_defs in
   let record_fun_defs, record_fun_decls = Records.generate_c_record_funs sigm in
   let record_defs = Records.generate_all_record_strs () in
@@ -699,7 +732,10 @@ let main
              Hoisting/lowering doesn't affect needing to do this *)
           "_Noreturn void abort(void);"
         ];
-        [ c_tag_defs ];
+        (if keep_tag_definitions then
+           generate_c_tag_decl_strs ordered_ail_tag_defs
+         else
+           [ generate_c_tag_def_strs ordered_ail_tag_defs ]);
         [ (if not (String.equal record_defs "") then "\n/* CN RECORDS */\n\n" else "");
           record_defs;
           cn_converted_struct_defs
@@ -751,7 +787,12 @@ let main
       memory_accesses_injections filtered_ail_prog
   in
   (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
-  let tag_def_injs = generate_tag_definition_injs sigm.tag_definitions in
+  let tag_def_injs =
+    if keep_tag_definitions then
+      generate_tag_name_injs tag_defs_without_anonymous_members
+    else
+      generate_tag_definition_injs sigm.tag_definitions
+  in
   let give_precedence_map n = List.map (fun x -> (n, x)) in
   (* workaround for https://github.com/rems-project/cn/issues/392
   HK: This workaround is not so clean, which should be fixed later.
@@ -761,35 +802,42 @@ let main
 
   **This function is designed specifically for memory access injections and ghost arg injections, so adding a different kind of injections may require modification.**
   *)
-  let give_parenthesis_aware_precedence_map l =
+  let give_parenthesis_aware_precedence_map ?(is_declarator_inj = false) l =
     let rec look_for_closing_parenthesis par acc = function
       | [] -> assert false
-      | (p, [ s ]) :: xs when Char.equal (String.get s (String.length s - 1)) par ->
+      | (p, [ s ]) :: xs
+        when String.length s > 0 && Char.equal (String.get s (String.length s - 1)) par ->
         (acc, xs, p, s)
       | x :: xs -> look_for_closing_parenthesis par (x :: acc) xs
     in
+    let open Source_injection in
     let rec aux acc = function
       | [] -> acc
+      (* an erased region is not a bracket *)
+      | ((_, [ "" ]) as x) :: xs -> aux ((Normal 0, x) :: acc) xs
       | (p, strs) :: xs ->
         let par, static_prec =
           if List.equal String.equal strs [ "{" ] then ('}', 1) else (')', 0)
         in
         let injs, xs, p', closing_expr = look_for_closing_parenthesis par [] xs in
-        let pos_x, pos_y =
-          match Cerb_location.to_cartesian_user p' with
+        let start_pos p =
+          match Cerb_location.to_cartesian_user p with
           | Some (start_pos, _) -> start_pos
           | _ -> failwith "error"
         in
-        let open Source_injection in
         (*  ')': 1, '(': 2, '{': 3 *)
         let a =
           if static_prec = 1 then
             (Normal (-1), (p, strs))
           else
-            (Cartesian (true, pos_x, pos_y), (p, strs))
+            ( Cartesian { is_opener = true; partner_pos = start_pos p'; is_declarator_inj },
+              (p, strs) )
         in
         let cs = give_precedence_map (Normal 0) injs in
-        let b = (Cartesian (false, pos_x, pos_y), (p', [ closing_expr ])) in
+        let b =
+          ( Cartesian { is_opener = false; partner_pos = start_pos p; is_declarator_inj },
+            (p', [ closing_expr ]) )
+        in
         let cs' = a :: b :: cs in
         aux (cs' @ acc) xs
     in
@@ -800,6 +848,9 @@ let main
     give_parenthesis_aware_precedence_map
       (get_c_control_flow_extra_curly_braces filtered_sigm)
     @ give_precedence_map bot executable_spec.in_stmt
+    @ give_parenthesis_aware_precedence_map
+        ~is_declarator_inj:true
+        executable_spec.in_decl
     @ give_parenthesis_aware_precedence_map accesses_stmt_injs
     @ give_precedence_map bot toplevel_injections
     @ give_precedence_map bot tag_def_injs

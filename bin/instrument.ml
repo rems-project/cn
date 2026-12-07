@@ -105,6 +105,7 @@ let generate_executable_specs
       remove_uninterp
       experimental_ownership_stack_mode
       experimental_unions
+      keep_tag_definitions
       mktemp
       print_steps
       max_bump_blocks
@@ -209,6 +210,7 @@ let generate_executable_specs
                 ~accept_uninterp
                 ~remove_uninterp
                 ~experimental_ownership_stack_mode
+                ~keep_tag_definitions
                 ~with_testing
                 ~skip_and_only:(skip, only)
                 ~disable_ghost_arg_failure:false
@@ -400,6 +402,15 @@ module Flags = struct
     Arg.(value & flag & info ~docs:s_fulminate [ "experimental-unions" ] ~doc)
 
 
+  let keep_tag_definitions =
+    let doc =
+      "Keep the source's struct and union definitions, instead of printing them again at \
+       the top of the output. An untagged definition is given Cerberus' internal tag for \
+       it so that generated code can name it."
+    in
+    Arg.(value & flag & info ~docs:s_fulminate [ "keep-tag-definitions" ] ~doc)
+
+
   let max_bump_blocks =
     let doc = "Maximum number of bump allocator blocks (default: 256)" in
     Arg.(value & opt (some int) None & info ~docs:s_fulminate [ "max-bump-blocks" ] ~doc)
@@ -488,6 +499,7 @@ let cmd =
     $ Flags.remove_uninterp
     $ Flags.experimental_ownership_stack_mode ~docs:s_fulminate
     $ Flags.experimental_unions
+    $ Flags.keep_tag_definitions
     $ Flags.mktemp
     $ Flags.print_steps
     $ Flags.max_bump_blocks
