@@ -777,7 +777,6 @@ let generate_conversion_and_equality_functions
   =
   let struct_conversion_funs =
     List.map Cn_to_ail.generate_struct_conversion_to_function sigm.tag_definitions
-    @ List.map Cn_to_ail.generate_struct_conversion_from_function sigm.tag_definitions
   in
   let struct_equality_funs =
     List.map Cn_to_ail.generate_struct_equality_function sigm.tag_definitions
