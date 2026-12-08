@@ -157,15 +157,11 @@ let fresh_name x = x ^ "_" ^ string_of_int (Sym.fresh_int ())
 
 (* Note: CVC5 would have support for arbitrary tuples without declaring them. *)
 module CN_Tuple = struct
-  let max_arity = 15 (* TODO: compute required arity based on the input program. *)
+  let min_max_arity = 15
 
-  let name arity =
-    assert (arity <= max_arity);
-    "cn_tuple_" ^ string_of_int arity
-
+  let name arity = "cn_tuple_" ^ string_of_int arity
 
   let selector arity field =
-    assert (arity <= max_arity);
     "cn_get_" ^ string_of_int field ^ "_of_" ^ string_of_int arity
 
 
@@ -176,7 +172,7 @@ module CN_Tuple = struct
 
 
   (** Declare a datatype for a tuple *)
-  let declare s =
+  let declare s max_arity =
     for arity = 0 to max_arity do
       let name = name arity in
       let param i = "a" ^ string_of_int i in
@@ -190,7 +186,6 @@ module CN_Tuple = struct
   (** Make a tuple value *)
   let con es =
     let arity = List.length es in
-    assert (arity <= max_arity);
     SMT.app_ (name arity) es
 
 
@@ -1209,8 +1204,8 @@ module CN_Functions = struct
 end
 
 (** Declare various types always available to the solver. *)
-let declare_solver_basics s variable_bindings =
-  CN_Tuple.declare s;
+let declare_solver_basics s max_tuple_arity variable_bindings =
+  CN_Tuple.declare s max_tuple_arity;
   CN_List.declare s;
   CN_Option.declare s;
   CN_MemByte.declare s;
@@ -1306,12 +1301,16 @@ let solver_cfg () =
 let make globals variable_bindings =
   let cfg = solver_cfg () in
   let model_cfg = { cfg with log = Logger.make "model" } in
-  let _, ctypes, ctypes_rev =
+  let _, ctypes, ctypes_rev, max_tuple_arity =
     let open WellTyped in
     CTS.fold
-      (fun ct (i, m, m_rev) -> (i + 1, CTypeMap.add ct i m, IntMap.add i ct m_rev))
+      (fun ct (i, m, m_rev, n) ->
+         let n =
+           match ct with Sctypes.Union _ -> max n (Memory.size_of_ctype ct) | _ -> n
+         in
+         (i + 1, CTypeMap.add ct i m, IntMap.add i ct m_rev, n))
       (get_cts ())
-      (0, CTypeMap.empty, IntMap.empty)
+      (0, CTypeMap.empty, IntMap.empty, CN_Tuple.min_max_arity)
   in
   let s =
     { smt_solver = SMT.new_solver cfg;
@@ -1331,7 +1330,7 @@ let make globals variable_bindings =
   (* regular solver: set incremental and timeout, logging these *)
   List.iter (SMT.ack_command s.smt_solver) (SMT.incremental cfg);
   List.iter (SMT.ack_command s.smt_solver) (SMT.timeout cfg !inc_timeout);
-  declare_solver_basics s variable_bindings;
+  declare_solver_basics s max_tuple_arity variable_bindings;
   s
 
 

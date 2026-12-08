@@ -2549,8 +2549,12 @@ let record_tagdefs tagDefs =
   PmapM.iterM
     (fun tag def ->
        match def with
-       | Mu.UnionDef ud -> Global.add_union_decl tag ud
-       | StructDef sd -> Global.add_struct_decl tag sd)
+       | Mu.UnionDef ud ->
+         WT.add_ct (Union tag);
+         Global.add_union_decl tag ud
+       | StructDef sd ->
+         WT.add_ct (Struct tag);
+         Global.add_struct_decl tag sd)
     tagDefs
 
 
