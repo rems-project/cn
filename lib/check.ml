@@ -41,9 +41,9 @@ let rec check_and_match_pattern (Mu.Pattern (loc, _, bty, pattern)) it =
        let@ () = add_a_value s it (loc, lazy (Sym.pp s)) in
        return ([ s ], [])
      | None -> return ([], []))
-  | CaseCtor (constructor, pats) ->
-    (match (constructor, pats) with
-     | Cnil _item_cbt, [] ->
+  | CaseDtor (destructor, pats) ->
+    (match (destructor, pats) with
+     | Dnil _item_cbt, [] ->
        let@ item_bt =
          match bty with
          | BT.List item_bt -> return item_bt
@@ -52,7 +52,7 @@ let rec check_and_match_pattern (Mu.Pattern (loc, _, bty, pattern)) it =
              { loc; msg = WellTyped (Mismatch { has = !^"list"; expect = BT.pp bty }) })
        in
        return ([], [ (loc, LC.T (eq__ it (nil_ ~item_bt loc) loc)) ])
-     | Ccons, [ p1; p2 ] ->
+     | Dcons, [ p1; p2 ] ->
        let@ () =
          WellTyped.ensure_base_type loc ~expect:bty (List (Mu.bt_of_pattern p1))
        in
@@ -61,7 +61,7 @@ let rec check_and_match_pattern (Mu.Pattern (loc, _, bty, pattern)) it =
        let@ a1, c1 = check_and_match_pattern p1 (head_ ~item_bt it loc) in
        let@ a2, c2 = check_and_match_pattern p2 (tail_ it loc) in
        return (a1 @ a2, ((loc, LC.T (ne_ (it, nil_ ~item_bt loc) loc)) :: c1) @ c2)
-     | Ctuple, pats ->
+     | Dtuple, pats ->
        let@ () =
          WellTyped.ensure_base_type
            loc
@@ -77,19 +77,10 @@ let rec check_and_match_pattern (Mu.Pattern (loc, _, bty, pattern)) it =
        in
        let as_, cs_ = List.split as_cs in
        return (List.concat as_, List.concat cs_)
-     | Cspecified, [ p ] ->
+     | Dspecified, [ p ] ->
        let@ () = WellTyped.ensure_base_type loc ~expect:bty (Mu.bt_of_pattern p) in
        check_and_match_pattern p it
-     | Cspecified, _ -> assert false
-     | Carray, _ -> assert false
-     | Civmax, _ -> assert false
-     | Civmin, _ -> assert false
-     | Civsizeof, _ -> assert false
-     | Civalignof, _ -> assert false
-     | CivCOMPL, _ -> assert false
-     | CivAND, _ -> assert false
-     | CivOR, _ -> assert false
-     | CivXOR, _ -> assert false
+     | Dspecified, _ -> assert false
      | _ -> assert false)
 
 

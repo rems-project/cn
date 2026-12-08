@@ -29,7 +29,7 @@ depends: [
   "qcheck-ounit" {with-test}
 ]
 pin-depends: [
-  ["cerberus-lib.dev" "git+https://github.com/rems-project/cerberus.git#ae8cb152"]
+  ["cerberus-lib.dev" "git+https://github.com/rems-project/cerberus.git#6a30c3ba"]
 ]
 build: [
   ["dune" "subst"] {pinned}

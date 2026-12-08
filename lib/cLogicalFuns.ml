@@ -147,8 +147,8 @@ let rec add_pattern p v var_map =
   match pattern with
   | CaseBase (Some s, _) -> return (Sym.Map.add s v var_map)
   | CaseBase (None, _) -> return var_map
-  | CaseCtor (Cspecified, [ p ]) -> add_pattern p v var_map
-  | CaseCtor (Ctuple, ps) ->
+  | CaseDtor (Dspecified, [ p ]) -> add_pattern p v var_map
+  | CaseDtor (Dtuple, ps) ->
     let@ vs =
       match v with
       | Terms.(IT (Tuple vs, _, _)) -> return vs
@@ -624,12 +624,12 @@ let rec filter_syms ss p =
   match pat with
   | CaseBase (Some s, bt) -> if Sym.Set.mem s ss then p else mk (CaseBase (None, bt))
   | CaseBase (None, _) -> p
-  | CaseCtor (Ctuple, ps) ->
+  | CaseDtor (Dtuple, ps) ->
     let ps = List.map (filter_syms ss) ps in
     if List.for_all is_wild_pat ps then
       mk (CaseBase (None, CF.Core.BTy_unit))
     else
-      mk (CaseCtor (Ctuple, ps))
+      mk (CaseDtor (Dtuple, ps))
   | _ -> p
 
 

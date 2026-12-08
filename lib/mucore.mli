@@ -46,9 +46,11 @@ val bt_of_loaded_value : 'a loaded_value -> 'a
 
 type ctor = Cerb_frontend.Core.ctor
 
+type dtor = Cerb_frontend.Core.dtor
+
 type 'TY pattern_ =
   | CaseBase of (Sym.t option * Cerb_frontend.Core.core_base_type)
-  | CaseCtor of ctor * 'TY pattern list
+  | CaseDtor of dtor * 'TY pattern list
 
 and 'TY pattern =
   | Pattern of Locations.t * Cerb_frontend.Annot.annot list * 'TY * 'TY pattern_

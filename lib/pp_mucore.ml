@@ -239,12 +239,22 @@ module Make (Config : CONFIG) = struct
 
   let pp_ctor = Cerb_frontend.Pp_core.Basic.pp_ctor
 
+  let pp_datactor c = !^(ansi_format [ Yellow ] c)
+
+  let pp_dtor = function
+    | Core.Dnil _ -> pp_datactor "Nil"
+    | Dcons -> pp_datactor "Cons"
+    | Dtuple -> pp_datactor "Tuple"
+    | Dspecified -> pp_datactor "Specified"
+    | Dunspecified -> pp_datactor "Unspecified"
+
+
   let rec pp_pattern (Pattern (_, _, _, pat)) =
     match pat with
     | CaseBase (None, bTy) -> Pp.underscore ^^ Pp.colon ^^^ pp_core_base_type bTy
     | CaseBase (Some sym, bTy) -> pp_symbol sym ^^ Pp.colon ^^^ pp_core_base_type bTy
-    | CaseCtor (Ctuple, pats) -> Pp.parens (comma_list pp_pattern pats)
-    | CaseCtor (ctor, pats) -> pp_ctor ctor ^^ Pp.parens (comma_list pp_pattern pats)
+    | CaseDtor (Dtuple, pats) -> Pp.parens (comma_list pp_pattern pats)
+    | CaseDtor (dtor, pats) -> pp_dtor dtor ^^ Pp.parens (comma_list pp_pattern pats)
 
 
   let abbreviated = Pp.dot ^^ Pp.dot ^^ Pp.dot

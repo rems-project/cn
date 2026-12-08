@@ -777,6 +777,14 @@ let pp_ctor = function
   | Core.CivNULLcap _ -> assert false
 
 
+let pp_dtor = function
+  | Core.Dnil bt -> pp_constructor "Dnil" [ pp_core_base_type bt ]
+  | Core.Dcons -> pp_constructor0 "Dcons"
+  | Core.Dtuple -> pp_constructor0 "Dtuple"
+  | Core.Dspecified -> assert false
+  | Core.Dunspecified -> assert false
+
+
 let pp_core_binop = function
   | Core.OpAdd -> pp_constructor0 "Core.OpAdd"
   | Core.OpSub -> pp_constructor0 "Core.OpSub"
@@ -845,8 +853,8 @@ let rec pp_pattern_ pp_type = function
     pp_constructor1
       "CaseBase"
       [ pp_tuple [ pp_option pp_symbol sym_opt; pp_core_base_type bt ] ]
-  | CaseCtor (ctor, pats) ->
-    pp_constructor1 "CaseCtor" [ pp_ctor ctor; pp_list (pp_pattern pp_type) pats ]
+  | CaseDtor (dtor, pats) ->
+    pp_constructor1 "CaseDtor" [ pp_dtor dtor; pp_list (pp_pattern pp_type) pats ]
 
 
 and pp_pattern pp_type (Pattern (loc, annots, ty, pat)) =

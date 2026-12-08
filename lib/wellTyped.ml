@@ -1541,7 +1541,7 @@ module BaseTyping = struct
           return ()
       in
       return (Mu.CaseBase (sym_opt, cbt))
-    | CaseCtor (ctor, pats) ->
+    | CaseDtor (dtor, pats) ->
       let get_item_bt bt =
         match BT.is_list_bt bt with
         | Some bt -> return bt
@@ -1553,26 +1553,26 @@ module BaseTyping = struct
                 [@alert "-deprecated"]
             }
       in
-      let@ ctor, pats =
+      let@ dtor, pats =
         let open Cerb_frontend.Core in
-        match (ctor, pats) with
-        | Cnil cbt, [] ->
+        match (dtor, pats) with
+        | Dnil cbt, [] ->
           let@ _item_bt = get_item_bt bt in
-          return (Cnil cbt, [])
-        | Cnil _, _ ->
+          return (Dnil cbt, [])
+        | Dnil _, _ ->
           let type_ = `Other in
           let has = List.length pats in
           fail { loc; msg = Number_arguments { type_; has; expect = 0 } }
-        | Ccons, [ p1; p2 ] ->
+        | Dcons, [ p1; p2 ] ->
           let@ item_bt = get_item_bt bt in
           let@ p1 = check_and_bind_pattern item_bt p1 in
           let@ p2 = check_and_bind_pattern bt p2 in
-          return (Ccons, [ p1; p2 ])
-        | Ccons, _ ->
+          return (Dcons, [ p1; p2 ])
+        | Dcons, _ ->
           let type_ = `Other in
           let has = List.length pats in
           fail { loc; msg = Number_arguments { type_; has; expect = 2 } }
-        | Ctuple, pats ->
+        | Dtuple, pats ->
           let@ bts =
             match BT.is_tuple_bt bt with
             | Some bts when List.length bts == List.length pats -> return bts
@@ -1589,26 +1589,14 @@ module BaseTyping = struct
                 }
           in
           let@ pats = ListM.map2M check_and_bind_pattern bts pats in
-          return (Ctuple, pats)
-        | Carray, _ -> assert false
-        | Civmax, _ -> assert false
-        | Civmin, _ -> assert false
-        | Civsizeof, _ -> assert false
-        | Civalignof, _ -> assert false
-        | CivCOMPL, _ -> assert false
-        | CivAND, _ -> assert false
-        | CivOR, _ -> assert false
-        | CivXOR, _ -> assert false
-        | Cspecified, [ pat ] ->
+          return (Dtuple, pats)
+        | Dspecified, [ pat ] ->
           let@ pat = check_and_bind_pattern bt pat in
-          return (Cspecified, [ pat ])
-        | Cspecified, _ -> assert false
-        | Cunspecified, _ -> assert false
-        | Cfvfromint, _ -> assert false
-        | Civfromfloat, _ -> assert false
-        | CivNULLcap _, _ -> assert false
+          return (Dspecified, [ pat ])
+        | Dspecified, _ -> assert false
+        | Dunspecified, _ -> assert false
       in
-      return (Mu.CaseCtor (ctor, pats))
+      return (Mu.CaseDtor (dtor, pats))
 
 
   let rec infer_object_value

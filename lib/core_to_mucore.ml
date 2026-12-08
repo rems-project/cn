@@ -145,9 +145,9 @@ let rec core_to__pattern ~inherit_loc loc (Pattern (annots, pat_)) =
   let wrap pat_ = Mu.Pattern (loc, annots, (), pat_) in
   match pat_ with
   | CaseBase (msym, cbt1) -> wrap (CaseBase (msym, cbt1))
-  | CaseCtor (ctor, pats) ->
+  | CaseDtor (dtor, pats) ->
     let pats = Lem_pervasives.map (core_to__pattern ~inherit_loc loc) pats in
-    wrap (CaseCtor (ctor, pats))
+    wrap (CaseDtor (dtor, pats))
 
 
 let rec n_ov loc ov =
