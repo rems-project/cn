@@ -105,7 +105,7 @@ module Make (Config : CONFIG) = struct
     | PEop (OpEq, _, _) -> Some 5
     | PEop (OpAnd, _, _) -> Some 6
     | PEop (OpOr, _, _) -> Some 7
-    | PEval _ | PEconstrained _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
+    | PEval _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
     | PEmemop (_, _)
     | PEnot _ | PEstruct _ | PEunion _ | PEcfunction _ | PEmemberof _ | PEconv_int _
     | PElet _ | PEif _ | PEundef _ | PEerror _ | PEcall _
@@ -276,17 +276,6 @@ module Make (Config : CONFIG) = struct
         ^^^ (if compare_precedence prec' prec then fun z -> z else Pp.parens)
               (match pe with
                | PEval cval -> pp_value cval
-               | PEconstrained xs ->
-                 pp_keyword "constrained"
-                 ^^ Pp.parens
-                      (comma_list
-                         (fun (cs, pe) ->
-                            Pp.brackets
-                              (Pp_mem.pp_mem_constraint Impl_mem.pp_integer_value cs)
-                            ^^^ Pp.equals
-                            ^^ Pp.rangle ()
-                            ^^ pp_pexpr pe)
-                         xs)
                | PEsym sym -> pp_symbol sym
                | PEctor (Cnil _, _) -> Pp.brackets Pp.empty
                | PEctor (Ctuple, pes) -> Pp.parens (comma_list pp_pexpr pes)

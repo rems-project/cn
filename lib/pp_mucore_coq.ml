@@ -908,10 +908,6 @@ and pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
          pp_constructor1
            "PEop"
            [ pp_core_binop op; pp_pexpr pp_type e1; pp_pexpr pp_type e2 ]
-       | PEconstrained cs ->
-         pp_constructor1
-           "PEconstrained"
-           [ pp_list (pp_pair pp_mem_constraint (pp_pexpr pp_type)) cs ]
        (* | PEbitwise_binop (op, e1, e2) -> *)
        (*   pp_constructor1 *)
        (*     "PEbitwise_binop" *)

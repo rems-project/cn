@@ -558,7 +558,6 @@ let rec check_pexpr path_cs (pe : BT.t Mu.pexpr) : T.t m =
   | PEval v ->
     let@ () = WellTyped.ensure_base_type loc ~expect (Mu.bt_of_value v) in
     check_value loc v
-  | PEconstrained _ -> Cerb_diagnostic.fatal "todo: PEconstrained"
   | PEctor (ctor, pes) ->
     let open Cerb_frontend.Core in
     (match (ctor, pes) with
