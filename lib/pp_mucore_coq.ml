@@ -157,7 +157,8 @@ let pp_undefined_behaviour = function
          | UB_unspec_if -> pp_constructor0 "UB_unspec_if"
          | UB_unspec_while -> pp_constructor0 "UB_unspec_while"
          | UB_unspec_do -> pp_constructor0 "UB_unspec_do"
-         | UB_unspec_switch -> pp_constructor0 "UB_unspec_switch")
+         | UB_unspec_switch -> pp_constructor0 "UB_unspec_switch"
+         | UB_unspec_function_call -> pp_constructor0 "UB_unspec_function_call")
       ]
   | Undefined.UB_CERB005_free_nullptr -> pp_constructor0 "UB_CERB005_free_nullptr"
   | UB001 -> pp_constructor0 "UB001"
