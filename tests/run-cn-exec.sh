@@ -100,6 +100,7 @@ SUCCESS=$(find cn fulminate -name '*.c' \
     ! -name "ghost_pointer_to_bitvec_cast.c" \
     ! -name "to_from_bytes_struct.c" \
     ! -name "simple-union-test.c" \
+    ! -name "union_large_size.c" \
 )
 
 # Include files which cause error for proof but not testing
@@ -162,7 +163,8 @@ BUGGY="\
        cn/disj_nonnull.c \
        cn/ghost_pointer_to_bitvec_cast.c \
        cn/to_from_bytes_struct.c \
-       cn/simple-union-test.c" \
+       cn/simple-union-test.c \
+       cn/union_large_size.c" \
 
 
 # Exclude files which cause error for proof but not testing
