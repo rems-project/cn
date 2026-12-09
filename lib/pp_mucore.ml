@@ -167,13 +167,13 @@ module Make (Config : CONFIG) = struct
   let pp_name = function Core.Sym a -> pp_symbol a | Impl i -> pp_impl i
 
   let pp_memory_order = function
-    | Cmm_csem.NA -> !^"NA"
-    | Cmm_csem.Seq_cst -> pp_keyword "seq_cst"
-    | Cmm_csem.Relaxed -> pp_keyword "relaxed"
-    | Cmm_csem.Release -> pp_keyword "release"
-    | Cmm_csem.Acquire -> pp_keyword "acquire"
-    | Cmm_csem.Consume -> pp_keyword "consume"
-    | Cmm_csem.Acq_rel -> pp_keyword "acq_rel"
+    | Cmm.NA -> !^"NA"
+    | Cmm.Seq_cst -> pp_keyword "seq_cst"
+    | Cmm.Relaxed -> pp_keyword "relaxed"
+    | Cmm.Release -> pp_keyword "release"
+    | Cmm.Acquire -> pp_keyword "acquire"
+    | Cmm.Consume -> pp_keyword "consume"
+    | Cmm.Acq_rel -> pp_keyword "acq_rel"
 
 
   let pp_linux_memory_order = function
@@ -386,7 +386,7 @@ module Make (Config : CONFIG) = struct
     let pp_args args mo =
       Pp.parens
         (comma_list pp_actype_or_pexpr args
-         ^^ (match mo with Cmm_csem.NA -> Pp.empty | _ -> Pp.comma)
+         ^^ (match mo with Cmm.NA -> Pp.empty | _ -> Pp.comma)
          ^^^ pp_memory_order mo)
     in
     match act with

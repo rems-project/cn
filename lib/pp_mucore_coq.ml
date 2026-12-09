@@ -448,7 +448,7 @@ let pp_unit (_ : unit) = !^"tt"
 let pp_unit_type = !^"unit"
 
 let pp_memory_order = function
-  | Cerb_frontend.Cmm_csem.NA -> pp_constructor0 "NA"
+  | Cerb_frontend.Cmm.NA -> pp_constructor0 "NA"
   | Seq_cst -> pp_constructor0 "Seq_cst"
   | Relaxed -> pp_constructor0 "Relaxed"
   | Release -> pp_constructor0 "Release"
