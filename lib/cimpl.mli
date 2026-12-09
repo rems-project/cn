@@ -1,6 +1,6 @@
 open Cerb_frontend
 
-val get : unit -> Ocaml_implementation.implementation
+val get : unit -> Ocaml_implementation.t
 
 val get_int : unit -> IntegerImpl.implementation
 

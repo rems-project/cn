@@ -4,15 +4,15 @@ let get () = get ()
 
 let get_int () = Cerb_frontend.Implementation.integerImpl (get ())
 
-let size_of_integer_type it = Option.get ((get ()).sizeof_ity it)
+let size_of_integer_type it = Option.get (sizeof_ity (get ()) it)
 
-let align_of_integer_type it = Option.get ((get ()).alignof_ity it)
+let align_of_integer_type it = Option.get (alignof_ity (get ()) it)
 
-let is_signed_integer_type ity = (get ()).is_signed_ity ity
+let is_signed_integer_type ity = is_signed_ity (get ()) ity
 
-let size_of_pointer = Option.get (get ()).sizeof_pointer
+let size_of_pointer = Option.get (sizeof_pointer (get ()))
 
-let align_of_pointer = Option.get (get ()).alignof_pointer
+let align_of_pointer = Option.get (alignof_pointer (get ()))
 
 let sizeof = sizeof (get ())
 
