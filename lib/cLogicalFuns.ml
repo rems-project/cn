@@ -369,8 +369,8 @@ let rec symb_exec_pexpr ctxt var_map pexpr =
        let ity = Option.get (Sctypes.is_integer_type ct) in
        let z =
          match ctor with
-         | Civmax -> Memory.max_integer_type ity
-         | Civmin -> Memory.min_integer_type ity
+         | Civmax -> Cimpl.max_integer_type ity
+         | Civmin -> Cimpl.min_integer_type ity
          | _ -> assert false
        in
        return_z_within_range loc z bt pexpr

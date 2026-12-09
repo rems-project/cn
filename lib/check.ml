@@ -293,8 +293,8 @@ let rec check_value (loc : Locations.t) (Mu.V (expect, v)) : T.t m =
 (* try to follow is_representable_integer from runtime/libcore/std.core *)
 let is_representable_integer arg ity =
   let here = Locations.other __LOC__ in
-  let maxInt = Memory.max_integer_type ity in
-  let minInt = Memory.min_integer_type ity in
+  let maxInt = Cimpl.max_integer_type ity in
+  let minInt = Cimpl.min_integer_type ity in
   let bt = T.get_bt arg in
   if !cnBV then (
     let bits = Option.get (BT.is_bits_bt bt) in
@@ -609,8 +609,8 @@ let rec check_pexpr path_cs (pe : BT.t Mu.pexpr) : T.t m =
        let ity = Option.get (Sctypes.is_integer_type ct) in
        let@ () = WellTyped.ensure_base_type loc ~expect (Memory.bt_of_sct ct) in
        (match ctor with
-        | Civmax -> return (MT.num_lit_ (Memory.max_integer_type ity) expect loc)
-        | Civmin -> return (MT.num_lit_ (Memory.min_integer_type ity) expect loc)
+        | Civmax -> return (MT.num_lit_ (Cimpl.max_integer_type ity) expect loc)
+        | Civmin -> return (MT.num_lit_ (Cimpl.min_integer_type ity) expect loc)
         | _ -> assert false)
      | (Civsizeof | Civalignof), [ e ] ->
        let@ () = WellTyped.ensure_base_type loc ~expect:CType (Mu.bt_of_pexpr e) in
@@ -1695,8 +1695,8 @@ let rec check_expr
                (2) So, the only UB possible is unrepresentable results. *)
          let@ provable = provable loc in
          let here = Locations.other __LOC__ in
-         let min_z = Memory.min_integer_type to_ity in
-         let max_z = Memory.max_integer_type to_ity in
+         let min_z = Cimpl.min_integer_type to_ity in
+         let max_z = Cimpl.max_integer_type to_ity in
          let@ actual_value, lc =
            if !cnBV then (
              (* §6.3.2.3#6 allows converting pointers to any integer type so long as the value of
@@ -1717,7 +1717,7 @@ let rec check_expr
              (* TODO: correct? *)
              let iarg = cast_ Integer arg here in
              let@ value =
-               if Memory.is_signed_integer_type to_ity then
+               if Cimpl.is_signed_integer_type to_ity then
                  integer_wrapI here (Signed Intptr_t) iarg
                else (* integer_wrapI here (Unsigned Intptr_t) *)
                  return iarg
@@ -2897,7 +2897,7 @@ let ctz_proxy_ft =
   let here = Locations.other __LOC__ in
   let info = (here, Some "ctz_proxy builtin ft") in
   let n_ct = Sctypes.(Integer (Unsigned Int_)) in
-  let n_width = Memory.(bits_per_byte * size_of_integer_type (Unsigned Int_)) in
+  let n_width = Memory.(bits_per_byte * Cimpl.size_of_integer_type (Unsigned Int_)) in
   let n_bt = Memory.bt_of_sct n_ct in
   let n_sym, n = MT.fresh_named n_bt "n_" here in
   let ret_ct = Sctypes.(Integer (Signed Int_)) in
@@ -2939,7 +2939,7 @@ let ffs_proxy_ft sz =
   let info = (here, Some ("ffs_proxy builtin ft: " ^ sz_name)) in
   let arg_ct = Sctypes.(Integer (Signed sz)) in
   let arg_bt = Memory.bt_of_sct arg_ct in
-  let n_width = Memory.bits_per_byte * Memory.size_of_integer_type (Signed sz) in
+  let n_width = Memory.bits_per_byte * Cimpl.size_of_integer_type (Signed sz) in
   let ret_ct = Sctypes.(Integer (Signed Int_)) in
   let ret_bt = Memory.bt_of_sct ret_ct in
   let n_sym, n = MT.fresh_named arg_bt "n_" here in
