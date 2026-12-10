@@ -677,7 +677,7 @@ let main
     else
       generate_c_lemmas env remove_uninterp prog5
   in
-  let tag_defs_without_anonymous_members =
+  let filtered_tag_defs =
     if keep_tag_definitions then
       (* An anonymous member cannot be given a Cerberus tag: with a tag, it is no longer a member *)
       filter_out_anonymous_members sigm.tag_definitions
@@ -692,11 +692,9 @@ let main
           (fun (_, (fn_loc, _, _, _, _)) -> Utils.is_sub_location loc fn_loc)
           sigm.function_definitions
       in
-      List.filter
-        (fun tag_def -> not (in_function_body tag_def))
-        tag_defs_without_anonymous_members)
+      List.filter (fun tag_def -> not (in_function_body tag_def)) filtered_tag_defs)
     else
-      tag_defs_without_anonymous_members
+      filtered_tag_defs
   in
   let conversion_function_defs, conversion_function_decls =
     generate_conversion_and_equality_functions
@@ -790,7 +788,7 @@ let main
   in
   let tag_def_injs =
     if keep_tag_definitions then
-      generate_tag_name_injs tag_defs_without_anonymous_members
+      generate_tag_name_injs filtered_tag_defs
     else
       (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
       generate_tag_definition_injs sigm.tag_definitions
