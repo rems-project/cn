@@ -1306,7 +1306,7 @@ let make globals variable_bindings =
     CTS.fold
       (fun ct (i, m, m_rev, n) ->
          let n =
-           match ct with Sctypes.Union _ -> max n (Memory.size_of_ctype ct) | _ -> n
+           match ct with Sctypes.Void -> n | _ -> max n (Memory.size_of_ctype ct)
          in
          (i + 1, CTypeMap.add ct i m, IntMap.add i ct m_rev, n))
       (get_cts ())
