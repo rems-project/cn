@@ -679,6 +679,7 @@ let main
   in
   let tag_defs_without_anonymous_members =
     if keep_tag_definitions then
+      (* An anonymous member cannot be given a Cerberus tag: with a tag, it is no longer a member *)
       filter_out_anonymous_members sigm.tag_definitions
     else
       sigm.tag_definitions
