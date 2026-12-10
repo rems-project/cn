@@ -250,7 +250,7 @@ let rec bt_to_cn_base_type = function
   | Bits (sign, size) ->
     CN_bits ((match sign with Unsigned -> CN_unsigned | Signed -> CN_signed), size)
   | Real -> CN_real
-  | MemByte -> failwith (__LOC__ ^ ": TODO MemByte")
+  | MemByte -> CN_bits (CN_unsigned, 8)
   | Alloc_id -> CN_alloc_id
   | CType -> failwith (__LOC__ ^ ": TODO Ctype")
   | Loc () -> CN_loc
