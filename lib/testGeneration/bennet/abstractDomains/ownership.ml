@@ -228,7 +228,7 @@ module Inner = struct
       let () =
         match p_bt with
         | Loc () -> ()
-        | Bits (_, n) -> assert (n >= Memory.size_of_pointer)
+        | Bits (_, n) -> assert (n >= Cimpl.size_of_pointer)
         | _ -> failwith ("Unsupported type '" ^ Pp.plain (BaseTypes.pp p_bt) ^ "'")
       in
       let end_offset = start_offset + Memory.size_of_ctype sct in

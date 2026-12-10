@@ -792,7 +792,7 @@ module CongruenceBasis = struct
     in
     let z_min, _ = BT.bits_range (sign, width) in
     let suffix =
-      let size_of = Memory.size_of_integer_type in
+      let size_of = Cimpl.size_of_integer_type in
       match sign with
       | Unsigned ->
         if width <= size_of (Unsigned Int_) then

@@ -416,7 +416,7 @@ module Make (AD : Domain.T) = struct
       in
       let z_min, _ = BT.bits_range (sign, width) in
       let suffix =
-        let size_of = Memory.size_of_integer_type in
+        let size_of = Cimpl.size_of_integer_type in
         match sign with
         | Unsigned ->
           if width <= size_of (Unsigned Int_) then
@@ -854,8 +854,8 @@ module Make (AD : Domain.T) = struct
     let int_type_str = plain (Sctypes.IntegerTypes.pp int_type) in
     (* Signedness/width are passed explicitly so the C runtime never parses
        the pretty-printed type name. *)
-    let is_signed = Memory.is_signed_integer_type int_type in
-    let size_bits = Memory.size_of_integer_type int_type * 8 in
+    let is_signed = Cimpl.is_signed_integer_type int_type in
+    let size_bits = Cimpl.size_of_integer_type int_type * 8 in
     !^"cn_smt_wrapi"
     ^^ parens
          (dquotes !^int_type_str
