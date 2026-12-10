@@ -733,6 +733,7 @@ let main
           "_Noreturn void abort(void);"
         ];
         (if keep_tag_definitions then
+           (* Only inject declarations at the top when definitions kept in-place *)
            generate_c_tag_decl_strs ordered_ail_tag_defs
          else
            [ generate_c_tag_def_strs ordered_ail_tag_defs ]);
@@ -786,11 +787,11 @@ let main
     else
       memory_accesses_injections filtered_ail_prog
   in
-  (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
   let tag_def_injs =
     if keep_tag_definitions then
       generate_tag_name_injs tag_defs_without_anonymous_members
     else
+      (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
       generate_tag_definition_injs sigm.tag_definitions
   in
   let give_precedence_map n = List.map (fun x -> (n, x)) in
