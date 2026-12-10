@@ -930,6 +930,7 @@ let generate_global_assignments
     [ (main_sym, (init_str @ global_mapping_str, global_unmapping_str)) ]
 
 
+(* TODO: Change to use Cerberus `Anonymous_member` member_kind, introduced in d578b08a7 *)
 let filter_out_anonymous_members (tag_defs : CF.AilSyntax.sigma_tag_definition list) =
   let rec tags_of ctype =
     match Utils.rm_ctype ctype with
