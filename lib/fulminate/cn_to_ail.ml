@@ -162,6 +162,11 @@ module RecordMap = Map.Make (MembersKey)
 
 let records = ref RecordMap.empty
 
+(* Option types met so far, each with the datatype generated for it *)
+let option_datatypes : (BT.t * Sym.t cn_datatype) list ref = ref []
+
+let option_value_id = Id.make (Locations.other __LOC__) "value"
+
 let generic_cn_dt_sym = Sym.fresh "cn_datatype"
 
 let create_id_from_sym ?(lowercase = false) sym =
@@ -263,12 +268,36 @@ let rec bt_to_cn_base_type = function
   | List bt -> CN_list (bt_to_cn_base_type bt)
   | Tuple bts -> CN_tuple (List.map bt_to_cn_base_type bts)
   | Set bt -> CN_set (bt_to_cn_base_type bt)
-  | Option MemByte ->
-    if !experimental_unions then
-      bt_to_cn_base_type (Bits (Unsigned, 8))
-    else
-      failwith (__LOC__ ^ ": TODO Option")
-  | Option _ -> failwith (__LOC__ ^ ": TODO Option")
+  | Option MemByte when !experimental_unions -> bt_to_cn_base_type (Bits (Unsigned, 8))
+  | Option bt -> CN_datatype (option_datatype bt).cn_dt_name
+
+
+(* option<bt> is represented as a datatype, generated on first use:
+   datatype cn_option_bt { cn_option_bt_none {}, cn_option_bt_some { bt value } } *)
+and option_datatype bt =
+  match List.find_opt (fun (bt', _) -> BT.equal bt bt') !option_datatypes with
+  | Some (_, dt) -> dt
+  | None ->
+    let is_ident_char = function
+      | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true
+      | _ -> false
+    in
+    let bt_str =
+      String.map (fun c -> if is_ident_char c then c else '_') (Pp.plain (BT.pp bt))
+    in
+    let name = "cn_option_" ^ bt_str in
+    let dt =
+      { cn_dt_magic_loc = Cerb_location.unknown;
+        cn_dt_loc = Cerb_location.unknown;
+        cn_dt_name = Sym.fresh name;
+        cn_dt_cases =
+          [ (Sym.fresh (name ^ "_none"), []);
+            (Sym.fresh (name ^ "_some"), [ (option_value_id, bt_to_cn_base_type bt) ])
+          ]
+      }
+    in
+    option_datatypes := !option_datatypes @ [ (bt, dt) ];
+    dt
 
 
 let str_of_cn_bitvector_type sign size =
@@ -480,6 +509,8 @@ let get_underscored_typedef_string_from_bt ?(is_record = false) bt =
      | BT.Record _ ->
        let sym = lookup_records_map_with_default bt in
        Some ("struct_" ^ Sym.pp_string sym)
+     | BT.Option elem_bt ->
+       Some ("struct_" ^ Sym.pp_string (option_datatype elem_bt).cn_dt_name)
      | _ -> None)
 
 

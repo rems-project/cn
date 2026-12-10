@@ -820,6 +820,33 @@ let generate_conversion_and_equality_functions
   (comment ^ doc_to_pretty_string defs_doc, comment ^ doc_to_pretty_string decls_doc)
 
 
+(* Option types are collected while everything else is translated, so this is called last *)
+let generate_c_option_types env ~(no_datatypes : bool) =
+  let dts = List.map snd !Cn_to_ail.option_datatypes in
+  let defs =
+    List.mapi
+      (fun i dt ->
+         let _, structs =
+           Cn_to_ail.cn_to_ail_datatype ~first:(no_datatypes && i = 0) dt
+         in
+         doc_to_pretty_string
+           (Utils.concat_map_newline (List.map generate_doc_from_ail_struct structs)))
+      dts
+  in
+  let ail_funs =
+    List.concat_map
+      (fun dt ->
+         Cn_to_ail.generate_datatype_equality_function env dt
+         @ Cn_to_ail.generate_datatype_map_get dt
+         @ Cn_to_ail.generate_datatype_default_function dt)
+      dts
+  in
+  let defs_doc, decls_doc = generate_defined_fun_def_and_decl_docs ail_funs in
+  if List.length !Cn_to_ail.option_datatypes <> List.length dts then
+    failwith (__LOC__ ^ ": Option type met while generating the code for option types");
+  (defs, doc_to_pretty_string defs_doc, doc_to_pretty_string decls_doc)
+
+
 let get_main (sigm : CF.GenTypes.genTypeCategory CF.AilSyntax.sigma) =
   List.filter
     (fun (fn_sym, _) -> String.equal "main" (Sym.pp_string fn_sym))
