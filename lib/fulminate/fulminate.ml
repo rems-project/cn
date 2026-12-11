@@ -677,35 +677,38 @@ let main
     else
       generate_c_lemmas env remove_uninterp prog5
   in
-  let tag_defs_without_anonymous_members =
+  let filtered_tag_defs =
     if keep_tag_definitions then
+      (* An anonymous member cannot be given a Cerberus tag: with a tag, it is no longer a member *)
       filter_out_anonymous_members sigm.tag_definitions
     else
       sigm.tag_definitions
   in
   (* Generated code at file scope cannot see a definition inside a function body *)
-  let tag_defs_to_generate_ghost_for =
+  (* TODO: Either stop filtering these out to allow their instrumentation, by inlining the
+     calls to ghost helpers in intermediate specs (loop invs, CN stats); or retire
+     `keep-tag-definitions` and make the standard re-emitting mode work properly. (The
+     latter is anyway desirable) *)
+  let tag_defs_outside_fn_bodies =
     if keep_tag_definitions then (
       let in_function_body (_, (loc, _, _)) =
         List.exists
           (fun (_, (fn_loc, _, _, _, _)) -> Utils.is_sub_location loc fn_loc)
           sigm.function_definitions
       in
-      List.filter
-        (fun tag_def -> not (in_function_body tag_def))
-        tag_defs_without_anonymous_members)
+      List.filter (fun tag_def -> not (in_function_body tag_def)) filtered_tag_defs)
     else
-      tag_defs_without_anonymous_members
+      filtered_tag_defs
   in
   let conversion_function_defs, conversion_function_decls =
     generate_conversion_and_equality_functions
       env
-      { sigm with tag_definitions = tag_defs_to_generate_ghost_for }
+      { sigm with tag_definitions = tag_defs_outside_fn_bodies }
   in
   let ownership_function_defs, ownership_function_decls =
     generate_ownership_functions without_ownership_checking (Cn_to_ail.owned_sctypes ())
   in
-  let ordered_ail_tag_defs = order_ail_tag_definitions tag_defs_to_generate_ghost_for in
+  let ordered_ail_tag_defs = order_ail_tag_definitions tag_defs_outside_fn_bodies in
   let cn_converted_struct_defs = generate_cn_versions_of_structs ordered_ail_tag_defs in
   let record_fun_defs, record_fun_decls = Records.generate_c_record_funs sigm in
   let record_defs = Records.generate_all_record_strs () in
@@ -733,6 +736,7 @@ let main
           "_Noreturn void abort(void);"
         ];
         (if keep_tag_definitions then
+           (* Only inject declarations at the top when definitions kept in-place *)
            generate_c_tag_decl_strs ordered_ail_tag_defs
          else
            [ generate_c_tag_def_strs ordered_ail_tag_defs ]);
@@ -786,11 +790,11 @@ let main
     else
       memory_accesses_injections filtered_ail_prog
   in
-  (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
   let tag_def_injs =
     if keep_tag_definitions then
-      generate_tag_name_injs tag_defs_without_anonymous_members
+      generate_tag_name_injs filtered_tag_defs
     else
+      (* Use order of tag definitions from source when injecting on them directly - no call to Internal.order_ail_tag_definitions *)
       generate_tag_definition_injs sigm.tag_definitions
   in
   let give_precedence_map n = List.map (fun x -> (n, x)) in
