@@ -688,7 +688,7 @@ let main
   (* TODO: Either stop filtering these out to allow their instrumentation, by hoisting the
      source definition strings and inlining the calls to ghost helpers in intermediate
      specs (loop invs, CN stats); or retire `keep-tag-definitions` and make the standard
-     re-emitting mode work properly. *)
+     re-emitting mode work properly. (The latter is anyway desirable) *)
   let tag_defs_outside_fn_bodies =
     if keep_tag_definitions then (
       let in_function_body (_, (loc, _, _)) =
