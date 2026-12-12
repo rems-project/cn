@@ -132,13 +132,6 @@ let pp_option pp_elem = function
 let pp_undefined_behaviour = function
   | Undefined.DUMMY str -> pp_constructor "DUMMY" [ pp_string str ]
   | Undefined.UB_unspecified_lvalue -> pp_constructor0 "UB_unspecified_lvalue"
-  | Undefined.UB_std_omission om ->
-    pp_constructor
-      "UB_std_omission"
-      [ (match om with
-         | UB_OMIT_memcpy_non_object -> pp_constructor0 "UB_OMIT_memcpy_non_object"
-         | UB_OMIT_memcpy_out_of_bound -> pp_constructor0 "UB_OMIT_memcpy_out_of_bound")
-      ]
   | Undefined.Invalid_format str -> pp_constructor "Invalid_format" [ pp_string str ]
   | Undefined.UB_CERB004_unspecified ctx ->
     pp_constructor
@@ -157,7 +150,8 @@ let pp_undefined_behaviour = function
          | UB_unspec_if -> pp_constructor0 "UB_unspec_if"
          | UB_unspec_while -> pp_constructor0 "UB_unspec_while"
          | UB_unspec_do -> pp_constructor0 "UB_unspec_do"
-         | UB_unspec_switch -> pp_constructor0 "UB_unspec_switch")
+         | UB_unspec_switch -> pp_constructor0 "UB_unspec_switch"
+         | UB_unspec_function_call -> pp_constructor0 "UB_unspec_function_call")
       ]
   | Undefined.UB_CERB005_free_nullptr -> pp_constructor0 "UB_CERB005_free_nullptr"
   | UB001 -> pp_constructor0 "UB001"
@@ -295,7 +289,7 @@ let pp_undefined_behaviour = function
   | UB097 -> pp_constructor0 "UB097"
   | UB098 -> pp_constructor0 "UB098"
   | UB099 -> pp_constructor0 "UB099"
-  | UB100 -> pp_constructor0 "UB100"
+  | UB100_memory_copy_overlap -> pp_constructor0 "UB100_memory_copy_overlap"
   | UB101 -> pp_constructor0 "UB101"
   | UB102 -> pp_constructor0 "UB102"
   | UB103 -> pp_constructor0 "UB103"
@@ -303,8 +297,12 @@ let pp_undefined_behaviour = function
   | UB105 -> pp_constructor0 "UB105"
   | UB106 -> pp_constructor0 "UB106"
   | UB107 -> pp_constructor0 "UB107"
-  | UB108 -> pp_constructor0 "UB108"
-  | UB109 -> pp_constructor0 "UB109"
+  | UB108a_invalid_library_argument_value str ->
+    pp_constructor "UB1UB108a_invalid_library_argument_value08" [ pp_string str ]
+  | UB108b_illtyped_variadic_library_argument str ->
+    pp_constructor "UB108b_illtyped_variadic_library_argument" [ pp_string str ]
+  | UB109_library_array_argument_out_of_bound str ->
+    pp_constructor "UB109_library_array_argument_out_of_bound" [ pp_string str ]
   | UB110 -> pp_constructor0 "UB110"
   | UB111_illtyped_assert -> pp_constructor0 "UB111_illtyped_assert"
   | UB112 -> pp_constructor0 "UB112"
@@ -447,7 +445,7 @@ let pp_unit (_ : unit) = !^"tt"
 let pp_unit_type = !^"unit"
 
 let pp_memory_order = function
-  | Cerb_frontend.Cmm_csem.NA -> pp_constructor0 "NA"
+  | Cerb_frontend.Cmm.NA -> pp_constructor0 "NA"
   | Seq_cst -> pp_constructor0 "Seq_cst"
   | Relaxed -> pp_constructor0 "Relaxed"
   | Release -> pp_constructor0 "Release"
@@ -776,6 +774,14 @@ let pp_ctor = function
   | Core.CivNULLcap _ -> assert false
 
 
+let pp_dtor = function
+  | Core.Dnil bt -> pp_constructor "Dnil" [ pp_core_base_type bt ]
+  | Core.Dcons -> pp_constructor0 "Dcons"
+  | Core.Dtuple -> pp_constructor0 "Dtuple"
+  | Core.Dspecified -> assert false
+  | Core.Dunspecified -> assert false
+
+
 let pp_core_binop = function
   | Core.OpAdd -> pp_constructor0 "Core.OpAdd"
   | Core.OpSub -> pp_constructor0 "Core.OpSub"
@@ -844,8 +850,8 @@ let rec pp_pattern_ pp_type = function
     pp_constructor1
       "CaseBase"
       [ pp_tuple [ pp_option pp_symbol sym_opt; pp_core_base_type bt ] ]
-  | CaseCtor (ctor, pats) ->
-    pp_constructor1 "CaseCtor" [ pp_ctor ctor; pp_list (pp_pattern pp_type) pats ]
+  | CaseDtor (dtor, pats) ->
+    pp_constructor1 "CaseDtor" [ pp_dtor dtor; pp_list (pp_pattern pp_type) pats ]
 
 
 and pp_pattern pp_type (Pattern (loc, annots, ty, pat)) =
@@ -871,29 +877,7 @@ let pp_pure_memop = function
     !^""
 
 
-let rec pp_mem_constraint = function
-  | Mem_common.MC_empty -> pp_constructor0 "MC_empty"
-  | Mem_common.MC_eq (x, y) ->
-    pp_constructor
-      "MC_eq"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_le (x, y) ->
-    pp_constructor
-      "MC_le"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_lt (x, y) ->
-    pp_constructor
-      "MC_lt"
-      [ Impl_mem.pp_integer_value_for_coq x; Impl_mem.pp_integer_value_for_coq y ]
-  | Mem_common.MC_in_device x ->
-    pp_constructor "MC_in_device" [ Impl_mem.pp_integer_value_for_coq x ]
-  | Mem_common.MC_or (x, y) ->
-    pp_constructor "MC_or" [ pp_mem_constraint x; pp_mem_constraint y ]
-  | Mem_common.MC_conj xs -> pp_constructor "MC_conj" [ pp_list pp_mem_constraint xs ]
-  | Mem_common.MC_not x -> pp_constructor "MC_not" [ pp_mem_constraint x ]
-
-
-and pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
+let rec pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
   pp_constructor1
     "Pexpr"
     [ pp_location loc;
@@ -908,10 +892,6 @@ and pp_pexpr pp_type (Pexpr (loc, annots, ty, pe)) =
          pp_constructor1
            "PEop"
            [ pp_core_binop op; pp_pexpr pp_type e1; pp_pexpr pp_type e2 ]
-       | PEconstrained cs ->
-         pp_constructor1
-           "PEconstrained"
-           [ pp_list (pp_pair pp_mem_constraint (pp_pexpr pp_type)) cs ]
        (* | PEbitwise_binop (op, e1, e2) -> *)
        (*   pp_constructor1 *)
        (*     "PEbitwise_binop" *)

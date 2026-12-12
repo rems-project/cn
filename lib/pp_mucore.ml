@@ -105,7 +105,7 @@ module Make (Config : CONFIG) = struct
     | PEop (OpEq, _, _) -> Some 5
     | PEop (OpAnd, _, _) -> Some 6
     | PEop (OpOr, _, _) -> Some 7
-    | PEval _ | PEconstrained _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
+    | PEval _ | PEsym _ | PEctor _ | PEarray_shift _ | PEmember_shift _
     | PEmemop (_, _)
     | PEnot _ | PEstruct _ | PEunion _ | PEcfunction _ | PEmemberof _ | PEconv_int _
     | PElet _ | PEif _ | PEundef _ | PEerror _ | PEcall _
@@ -167,13 +167,13 @@ module Make (Config : CONFIG) = struct
   let pp_name = function Core.Sym a -> pp_symbol a | Impl i -> pp_impl i
 
   let pp_memory_order = function
-    | Cmm_csem.NA -> !^"NA"
-    | Cmm_csem.Seq_cst -> pp_keyword "seq_cst"
-    | Cmm_csem.Relaxed -> pp_keyword "relaxed"
-    | Cmm_csem.Release -> pp_keyword "release"
-    | Cmm_csem.Acquire -> pp_keyword "acquire"
-    | Cmm_csem.Consume -> pp_keyword "consume"
-    | Cmm_csem.Acq_rel -> pp_keyword "acq_rel"
+    | Cmm.NA -> !^"NA"
+    | Cmm.Seq_cst -> pp_keyword "seq_cst"
+    | Cmm.Relaxed -> pp_keyword "relaxed"
+    | Cmm.Release -> pp_keyword "release"
+    | Cmm.Acquire -> pp_keyword "acquire"
+    | Cmm.Consume -> pp_keyword "consume"
+    | Cmm.Acq_rel -> pp_keyword "acq_rel"
 
 
   let pp_linux_memory_order = function
@@ -239,12 +239,22 @@ module Make (Config : CONFIG) = struct
 
   let pp_ctor = Cerb_frontend.Pp_core.Basic.pp_ctor
 
+  let pp_datactor c = !^(ansi_format [ Yellow ] c)
+
+  let pp_dtor = function
+    | Core.Dnil _ -> pp_datactor "Nil"
+    | Dcons -> pp_datactor "Cons"
+    | Dtuple -> pp_datactor "Tuple"
+    | Dspecified -> pp_datactor "Specified"
+    | Dunspecified -> pp_datactor "Unspecified"
+
+
   let rec pp_pattern (Pattern (_, _, _, pat)) =
     match pat with
     | CaseBase (None, bTy) -> Pp.underscore ^^ Pp.colon ^^^ pp_core_base_type bTy
     | CaseBase (Some sym, bTy) -> pp_symbol sym ^^ Pp.colon ^^^ pp_core_base_type bTy
-    | CaseCtor (Ctuple, pats) -> Pp.parens (comma_list pp_pattern pats)
-    | CaseCtor (ctor, pats) -> pp_ctor ctor ^^ Pp.parens (comma_list pp_pattern pats)
+    | CaseDtor (Dtuple, pats) -> Pp.parens (comma_list pp_pattern pats)
+    | CaseDtor (dtor, pats) -> pp_dtor dtor ^^ Pp.parens (comma_list pp_pattern pats)
 
 
   let abbreviated = Pp.dot ^^ Pp.dot ^^ Pp.dot
@@ -276,17 +286,6 @@ module Make (Config : CONFIG) = struct
         ^^^ (if compare_precedence prec' prec then fun z -> z else Pp.parens)
               (match pe with
                | PEval cval -> pp_value cval
-               | PEconstrained xs ->
-                 pp_keyword "constrained"
-                 ^^ Pp.parens
-                      (comma_list
-                         (fun (cs, pe) ->
-                            Pp.brackets
-                              (Pp_mem.pp_mem_constraint Impl_mem.pp_integer_value cs)
-                            ^^^ Pp.equals
-                            ^^ Pp.rangle ()
-                            ^^ pp_pexpr pe)
-                         xs)
                | PEsym sym -> pp_symbol sym
                | PEctor (Cnil _, _) -> Pp.brackets Pp.empty
                | PEctor (Ctuple, pes) -> Pp.parens (comma_list pp_pexpr pes)
@@ -387,7 +386,7 @@ module Make (Config : CONFIG) = struct
     let pp_args args mo =
       Pp.parens
         (comma_list pp_actype_or_pexpr args
-         ^^ (match mo with Cmm_csem.NA -> Pp.empty | _ -> Pp.comma)
+         ^^ (match mo with Cmm.NA -> Pp.empty | _ -> Pp.comma)
          ^^^ pp_memory_order mo)
     in
     match act with

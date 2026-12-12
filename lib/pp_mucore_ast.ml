@@ -72,8 +72,6 @@ module PP = struct
         match pexpr_ with
         | PEsym sym -> Dleaf (pp_ctor "PEsym" ^^^ pp_symbol sym)
         | PEval cval -> Dnode (pp_ctor "PEval", [ dtree_of_value cval ])
-        | PEconstrained _xs ->
-          Dleaf (pp_ctor "PEconstrained" ^^^ !^(ansi_format [ Red ] "TODO"))
         | PEctor (ctor, pes) ->
           Dnode
             ( pp_ctor "PEctor",

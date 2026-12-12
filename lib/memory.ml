@@ -6,30 +6,17 @@ module IM = struct
   include CF.Mem
 end
 
-module OI = CF.Ocaml_implementation
 open Sctypes
 
 (* ... adapting from impl_mem *)
 
 let bits_per_byte = 8
 
-let z_of_ival iv = Option.get (IM.eval_integer_value iv)
+let z_of_ival = IM.integer_of_integer_value
 
-let int_of_ival iv = Z.to_int (Option.get (IM.eval_integer_value iv))
+let int_of_ival iv = Z.to_int (IM.integer_of_integer_value iv)
 
-let size_of_integer_type it = Option.get ((OI.get ()).sizeof_ity it)
-
-let align_of_integer_type it = Option.get ((OI.get ()).alignof_ity it)
-
-let is_signed_integer_type ity = (OI.get ()).is_signed_ity ity
-
-let max_integer_type it = z_of_ival (CF.Impl_mem.max_ival it)
-
-let min_integer_type it = z_of_ival (CF.Impl_mem.min_ival it)
-
-let size_of_pointer = Option.get (OI.get ()).sizeof_pointer
-
-let align_of_pointer = Option.get (OI.get ()).alignof_pointer
+open Cimpl
 
 let max_pointer =
   let pointer_bits = size_of_pointer * bits_per_byte in
@@ -38,13 +25,13 @@ let max_pointer =
 
 let size_of_ctype = function
   | Void -> Cerb_diagnostic.fatal "size_of_ctype applied to void"
-  | ct -> Z.to_int (OI.sizeof !Sctypes.tagDefs_ref (to_ctype ct))
+  | ct -> Z.to_int (Cimpl.sizeof !Sctypes.tagDefs_ref (to_ctype ct))
 
 
 let align_of_ctype = function
   | Void -> 1
   | Function _ -> 1
-  | ct -> Z.to_int (OI.alignof !Sctypes.tagDefs_ref (Sctypes.to_ctype ct))
+  | ct -> Z.to_int (Cimpl.alignof !Sctypes.tagDefs_ref (Sctypes.to_ctype ct))
 
 
 let array_cell_offset ct i = size_of_ctype (Array (ct, Some i))

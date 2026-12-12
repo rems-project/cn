@@ -111,12 +111,16 @@ let rec subtype ct ct' =
 
 
 let is_unsigned_integer_type ty =
-  AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty)))
+  AilTypesAux.is_unsigned_integer_type
+    (Cimpl.get_int ())
+    Ctype.(Ctype ([], Basic (Integer ty)))
 
 
 let is_unsigned_integer_ctype = function
   | Integer ty ->
-    AilTypesAux.is_unsigned_integer_type Ctype.(Ctype ([], Basic (Integer ty)))
+    AilTypesAux.is_unsigned_integer_type
+      (Cimpl.get_int ())
+      Ctype.(Ctype ([], Basic (Integer ty)))
   | _ -> false
 
 

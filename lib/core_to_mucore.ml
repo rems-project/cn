@@ -145,9 +145,9 @@ let rec core_to__pattern ~inherit_loc loc (Pattern (annots, pat_)) =
   let wrap pat_ = Mu.Pattern (loc, annots, (), pat_) in
   match pat_ with
   | CaseBase (msym, cbt1) -> wrap (CaseBase (msym, cbt1))
-  | CaseCtor (ctor, pats) ->
+  | CaseDtor (dtor, pats) ->
     let pats = Lem_pervasives.map (core_to__pattern ~inherit_loc loc) pats in
-    wrap (CaseCtor (ctor, pats))
+    wrap (CaseDtor (dtor, pats))
 
 
 let rec n_ov loc ov =
@@ -199,9 +199,6 @@ let rec n_pexpr ~inherit_loc loc (Pexpr (annots, bty, pe)) : unit Mucore.pexpr =
   | PEsym sym1 -> annotate (PEsym sym1)
   | PEimpl _i -> assert_error loc !^"PEimpl not inlined"
   | PEval v -> annotate (PEval (n_val loc v))
-  | PEconstrained l ->
-    let l = List.map (fun (c, e) -> (c, n_pexpr loc e)) l in
-    annotate (PEconstrained l)
   | PEundef (l, u) -> annotate (PEundef (l, u))
   | PEerror (err, e') -> annotate (PEerror (err, n_pexpr loc e'))
   | PEctor (ctor, args) ->
@@ -350,8 +347,8 @@ let rec n_pexpr ~inherit_loc loc (Pexpr (annots, bty, pe)) : unit Mucore.pexpr =
 
 
 let n_kill_kind loc = function
-  | Dynamic -> Mu.Dynamic
-  | Static0 ct -> Static (convert_ct loc ct)
+  | Kdynamic -> Mu.Dynamic
+  | Kstatic ct -> Static (convert_ct loc ct)
 
 
 let n_action ~inherit_loc loc action =
@@ -369,30 +366,30 @@ let n_action ~inherit_loc loc action =
     let e1 = n_pexpr loc e1 in
     let e3 = n_pexpr loc e3 in
     wrap (CreateReadOnly (e1, ctype, e3, sym1))
-  | Alloc0 (e1, e2, sym1) ->
+  | Alloc (e1, e2, sym1) ->
     let e1 = n_pexpr loc e1 in
     let e2 = n_pexpr loc e2 in
     wrap (Alloc (e1, e2, sym1))
   | Kill (kind, e1) ->
     let e1 = n_pexpr loc e1 in
     wrap (Kill (n_kill_kind loc kind, e1))
-  | Store0 (b, e1, e2, e3, mo1) ->
+  | Store (b, e1, e2, e3, mo1) ->
     let ctype1 = ensure_pexpr_ctype loc !^"Store: not a constant ctype" e1 in
     let e2 = n_pexpr loc e2 in
     let e3 = n_pexpr loc e3 in
     wrap (Store (b, ctype1, e2, e3, mo1))
-  | Load0 (e1, e2, mo1) ->
+  | Load (e1, e2, mo1) ->
     let ctype1 = ensure_pexpr_ctype loc !^"Load: not a constant ctype" e1 in
     let e2 = n_pexpr loc e2 in
     wrap (Load (ctype1, e2, mo1))
   | SeqRMW (_b, _e1, _e2, _sym, _e3) -> assert_error loc !^"TODO: SeqRMW"
-  | RMW0 (e1, e2, e3, e4, mo1, mo2) ->
+  | RMW (e1, e2, e3, e4, mo1, mo2) ->
     let ctype1 = ensure_pexpr_ctype loc !^"RMW: not a constant ctype" e1 in
     let e2 = n_pexpr loc e2 in
     let e3 = n_pexpr loc e3 in
     let e4 = n_pexpr loc e4 in
     wrap (RMW (ctype1, e2, e3, e4, mo1, mo2))
-  | Fence0 mo1 -> wrap (Fence mo1)
+  | Fence mo1 -> wrap (Fence mo1)
   | CompareExchangeStrong (e1, e2, e3, e4, mo1, mo2) ->
     let ctype1 =
       ensure_pexpr_ctype loc !^"CompareExchangeStrong: not a constant ctype" e1

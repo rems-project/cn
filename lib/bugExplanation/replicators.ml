@@ -61,7 +61,7 @@ let rec buf_length (fmt : string list) (args : string list) : string list =
     string_of_int
       (String.length
          (Z.to_string
-            (Memory.max_integer_type
+            (Cimpl.max_integer_type
                (Sctypes.IntegerTypes.Unsigned Sctypes.IntegerBaseTypes.Intmax_t))))
     :: buf_length fmt' args'
   | s :: _, [] when String.starts_with ~prefix:"%" s ->

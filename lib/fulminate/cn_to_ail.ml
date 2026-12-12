@@ -741,7 +741,7 @@ let cn_to_ail_const const basetype =
     | Bits ((sgn, sz), i) ->
       let z_min, _ = BT.bits_range (sgn, sz) in
       let suffix =
-        let size_of = Memory.size_of_integer_type in
+        let size_of = Cimpl.size_of_integer_type in
         match sgn with
         | Unsigned ->
           if sz <= size_of (Unsigned Int_) then

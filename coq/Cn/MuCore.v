@@ -184,7 +184,6 @@ Inductive m_kill_kind : Type :=
 Inductive pexpr_ (TY: Type) : Type :=
   | PEsym : Sym.t -> pexpr_ TY
   | PEval : value TY -> pexpr_ TY 
-  | PEconstrained : list (mem_iv_constraint * pexpr TY) -> pexpr_ TY
   | PEctor : ctor -> list (pexpr TY) -> pexpr_ TY
   | PEbitwise_unop : bw_unop -> pexpr TY -> pexpr_ TY
   | PEbitwise_binop : bw_binop -> pexpr TY -> pexpr TY -> pexpr_ TY

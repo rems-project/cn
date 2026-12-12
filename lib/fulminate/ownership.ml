@@ -548,9 +548,10 @@ let get_c_block_entry_exit_injs_aux ~contains_user_spec cerb_conf bindings s =
                match
                  CF.ErrorMonad.runErrorMonad
                    cerb_conf
+                   (Cimpl.get ())
                    (CF.GenTypesAux.interpret_genTypeCategory
                       Cerb_location.unknown
-                      (CF.Implementation.integerImpl ())
+                      (Cimpl.get_int ())
                       gtc)
                with
                | Right (CF.GenTypes.LValueType (_, ty, _)) | Right (RValueType ty) -> ty

@@ -607,8 +607,8 @@ let rec json_of_ctype (ct : Sctypes.t) : json =
        position, so a resolved approximation beats an unusable exact type. *)
     obj
       [ ("kind", `String "int");
-        ("bits", `Int (8 * Memory.size_of_integer_type ity));
-        ("signed", `Bool (Memory.is_signed_integer_type ity))
+        ("bits", `Int (8 * Cimpl.size_of_integer_type ity));
+        ("signed", `Bool (Cimpl.is_signed_integer_type ity))
       ]
   | Sctypes.Pointer ct' ->
     obj [ ("kind", `String "pointer"); ("pointee", json_of_ctype ct') ]

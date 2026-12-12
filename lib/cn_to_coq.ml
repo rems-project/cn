@@ -253,8 +253,8 @@ let it_to_itp_ir global it b =
       (* assuming here that the id's are in canonical order *)
       CI.ITP_constructor (CI.ITP_sym nm, List.map (fun x -> f comp (snd x)) id_args)
     | Terms.WrapI (ity, arg) ->
-      let maxInt = Memory.max_integer_type ity in
-      let minInt = Memory.min_integer_type ity in
+      let maxInt = Cimpl.max_integer_type ity in
+      let minInt = Cimpl.min_integer_type ity in
       CI.ITP_wrapI (maxInt, minInt, aux arg)
     | Terms.Let ((nm, x), y) -> CI.ITP_let_pure (CI.ITP_sym nm, aux x, aux y)
     | Terms.ArrayShift { base; ct; index } ->

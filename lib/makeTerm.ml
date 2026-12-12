@@ -517,7 +517,7 @@ let value_check mode (struct_layouts : Memory.struct_decls) ct about loc =
            aux Byte (nthTuple_ ~item_bt:(Memory.bt_of_sct Byte) (i, about) loc)))
         loc
     | Integer it ->
-      in_z_range about (Memory.min_integer_type it, Memory.max_integer_type it) loc
+      in_z_range about (Cimpl.min_integer_type it, Cimpl.max_integer_type it) loc
     | Array (_, None) ->
       Cerb_diagnostic.fatal "todo: 'representable' for arrays with unknown length"
     | Array (item_ct, Some n) ->
@@ -592,12 +592,10 @@ let combine_prov_constr_ loc ~provs ~combined =
 let integer_wrapI_value loc ity n =
   assert (not !BT.cnBV);
   let dlt =
-    z_
-      (Z.add (Z.sub (Memory.max_integer_type ity) (Memory.min_integer_type ity)) Z.one)
-      loc
+    z_ (Z.add (Z.sub (Cimpl.max_integer_type ity) (Cimpl.min_integer_type ity)) Z.one) loc
   in
   let r = rem_f_ (n, dlt) loc in
-  ite_ (le_ (r, z_ (Memory.max_integer_type ity) loc) loc, r, sub_ (r, dlt) loc) loc
+  ite_ (le_ (r, z_ (Cimpl.max_integer_type ity) loc) loc, r, sub_ (r, dlt) loc) loc
 
 
 (* FIXME this hard codes big endianness but this should be switchable *)
