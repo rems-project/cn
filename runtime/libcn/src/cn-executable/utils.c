@@ -652,11 +652,8 @@ cn_map* cn_map_deep_copy(cn_map* m1) {
 
   hash_table_iterator hti = ht_iterator(m1);
 
-  while (ht_next(&hti)) {
-    int64_t* curr_key = hti.key;
-    void* val = ht_get(m1, curr_key);
-    ht_set(m2, curr_key, val);
-  }
+  while (ht_next(&hti))
+    ht_set(m2, hti.key, hti.value);
 
   return m2;
 }
@@ -665,17 +662,16 @@ cn_map* default_cn_map(void) {
   return map_create();
 }
 
-// Check if m2 is a subset of m1
-cn_bool cn_map_subset(cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
+cn_bool cn_map_equality(
+    cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
   if (ht_size(m1) != ht_size(m2))
     return convert_to_cn_bool(0);
 
   hash_table_iterator hti1 = ht_iterator(m1);
 
   while (ht_next(&hti1)) {
-    int64_t* curr_key = hti1.key;
-    void* val1 = ht_get(m1, curr_key);
-    void* val2 = ht_get(m2, curr_key);
+    void* val1 = hti1.value;
+    void* val2 = ht_get(m2, hti1.key);
 
     /* Check if other map has this key at all */
     if (!val2)
@@ -688,12 +684,6 @@ cn_bool cn_map_subset(cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*,
   }
 
   return convert_to_cn_bool(1);
-}
-
-cn_bool cn_map_equality(
-    cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
-  return cn_bool_and(cn_map_subset(m1, m2, value_equality_fun),
-      cn_map_subset(m2, m1, value_equality_fun));
 }
 
 cn_alloc_id convert_to_cn_alloc_id(uint8_t i) {
