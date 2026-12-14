@@ -652,11 +652,8 @@ cn_map* cn_map_deep_copy(cn_map* m1) {
 
   hash_table_iterator hti = ht_iterator(m1);
 
-  while (ht_next(&hti)) {
-    int64_t* curr_key = hti.key;
-    void* val = ht_get(m1, curr_key);
-    ht_set(m2, curr_key, val);
-  }
+  while (ht_next(&hti))
+    ht_set(m2, hti.key, hti.value);
 
   return m2;
 }
@@ -673,9 +670,8 @@ cn_bool cn_map_equality(
   hash_table_iterator hti1 = ht_iterator(m1);
 
   while (ht_next(&hti1)) {
-    int64_t* curr_key = hti1.key;
-    void* val1 = ht_get(m1, curr_key);
-    void* val2 = ht_get(m2, curr_key);
+    void* val1 = hti1.value;
+    void* val2 = ht_get(m2, hti1.key);
 
     /* Check if other map has this key at all */
     if (!val2)
