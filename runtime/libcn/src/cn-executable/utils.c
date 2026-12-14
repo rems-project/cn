@@ -665,8 +665,8 @@ cn_map* default_cn_map(void) {
   return map_create();
 }
 
-// Check if m2 is a subset of m1
-cn_bool cn_map_subset(cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
+cn_bool cn_map_equality(
+    cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
   if (ht_size(m1) != ht_size(m2))
     return convert_to_cn_bool(0);
 
@@ -688,12 +688,6 @@ cn_bool cn_map_subset(cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*,
   }
 
   return convert_to_cn_bool(1);
-}
-
-cn_bool cn_map_equality(
-    cn_map* m1, cn_map* m2, cn_bool(value_equality_fun)(void*, void*)) {
-  return cn_bool_and(cn_map_subset(m1, m2, value_equality_fun),
-      cn_map_subset(m2, m1, value_equality_fun));
 }
 
 cn_alloc_id convert_to_cn_alloc_id(uint8_t i) {
