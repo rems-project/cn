@@ -183,7 +183,7 @@ void* cn_bump_aligned_alloc(size_t alignment, size_t nbytes) {
 }
 
 void* cn_bump_malloc(size_t nbytes) {
-  return cn_bump_aligned_alloc(alignof(max_align_t), nbytes);
+  return cn_bump_aligned_alloc((size_t)1 << (2 + (nbytes > 4) + (nbytes > 8)), nbytes);
 }
 
 void* cn_bump_calloc(size_t count, size_t size) {
