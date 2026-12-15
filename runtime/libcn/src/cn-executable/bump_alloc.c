@@ -151,14 +151,15 @@ void* cn_bump_aligned_alloc(size_t alignment, size_t nbytes) {
 
   cn_bump_init();
 
-  if ((uintptr_t)bump_curr % alignment != 0) {
-    size_t padding = (alignment - (uintptr_t)bump_curr % alignment) % alignment;
+  size_t mask = alignment - 1;
+  if (((uintptr_t)bump_curr & mask) != 0) {
+    size_t padding = -(uintptr_t)bump_curr & mask;
     if (!bump_can_fit(padding + nbytes)) {
       if (!bump_expand()) {
         cn_failure(CN_FAILURE_FULM_ALLOC, NON_SPEC);
         return NULL;
       }
-      padding = (alignment - (uintptr_t)bump_curr % alignment) % alignment;
+      padding = -(uintptr_t)bump_curr & mask;
     }
 
     void* prev = bump_curr;
