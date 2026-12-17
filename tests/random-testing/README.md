@@ -27,7 +27,8 @@ The default run checks:
   message for the selected function. They execute no testing campaigns.
 - Real Bennet and Darcy campaigns for migrated fixtures, compared with the
   reviewed expectations in `campaigns.json`. Each selected function gets one
-  second with seed 0, ownership checking enabled, and a fresh report.
+  second (ten for the cases that set `duration_seconds`) with seed 0 by default,
+  ownership checking enabled, and a fresh report.
 
 To run just the OUnit suites without real Austen or its build dependencies:
 
@@ -36,7 +37,15 @@ python3 tests/random-testing/run.py --unit-only
 ```
 
 `--builds-only` runs just the real harness builds. `--campaigns-only` runs the
-fixture outcome baseline. `--austen-only` runs both, as the Austen CI job does.
+fixture outcome baseline. `--austen-only` runs both.
+
+`--seed N` or `--seed random` replaces the manifest's seed for the campaigns;
+`random` draws a fresh seed and prints it (also at the top of `summary.md`).
+The expected outcomes do not change with the seed. The Austen CI job runs
+`--austen-only --seed random` and uploads no artifacts, so a bug that only some
+seeds reach, or a pass that only some seeds produce, fails there. Reproduce
+such a failure locally with the printed seed, then either widen the case's
+window or record the difference in the manifest.
 
 The runner's own failure-handling tests require only Python, using real child
 processes for timeout and interruption checks:
@@ -127,8 +136,9 @@ failed assertions all make the runner exit unsuccessfully. Keyboard interruption
 returns exit status 130.
 
 CI runs the runner's own regressions before dependency installation, bounds job
-execution, and uploads logs, OUnit results, and harness artifacts for seven days.
-It also displays the campaign outcome table in the job summary.
+execution, and uploads the unit job's logs and OUnit results for seven days. The
+Austen job uploads nothing; it prints its diagnostics in the log and displays
+the campaign seed and outcome table in the job summary.
 The workflow also supports manual dispatch; a failed real-Austen setup does not
 prevent the independent unit jobs from finishing.
 
@@ -198,9 +208,17 @@ The BST cases set `max_generator_size` to 32 in the manifest, which the runner
 passes as `--max-generator-size=32`: at Austen's default of 100, one ownership
 repair on a large tree can use Darcy's whole two-second solver timeout, so
 `bst.pass.c:deleteSmallest` dispatched nothing in one second.
-`range.fail.c:range` passes under Darcy: its postcondition fails only when
-`len >= 10`, and Darcy's inputs in one second with seed 0 do not reach that
-length. The manifest records that difference with a reason. Reproductions and
+A case may set `duration_seconds` to replace the one-second window. Eleven do,
+at ten seconds, because one second left no margin on a slower machine or under
+another seed: Darcy dispatched only one to four inputs for the
+`slf_sized_stack.pass.c` functions, `array_shift.pass.c:f`,
+`avl.pass.c:get_height` and `avl_bounded.pass.c:avl_id`, and the bugs in
+`sorted_list.insert.flaky.c`, `sorted_list_alt.insert.flaky.c`, `bst.flaky.c`
+and `range.fail.c` were reached by at most one input, or by none on other
+seeds. At ten seconds both engines find the `bst.flaky.c` bug.
+`range.fail.c:range` still passes under Darcy: its postcondition fails only
+when `len >= 10`, and Darcy's inputs in ten seconds do not reach that length
+under any seed tried. The manifest records that difference with a reason. Reproductions and
 upstream work are recorded in
 [the Austen handoff](../../docs/austen-integer-export-followups.md).
 
@@ -254,8 +272,8 @@ python3 tests/random-testing/run.py --campaigns-only --output-dir /tmp/cn-campai
 Inspect `run-*/campaigns/summary.md`, `summary.json`, and the per-case reports and
 logs. Confirm the new behavior, then edit the relevant engine expectation in
 `campaigns.json` for review. Differences from the fixture's intent need a reason.
-The runner never rewrites its baseline automatically. CI retains these artifacts
-and publishes the outcome table even when the baseline comparison fails.
+The runner never rewrites its baseline automatically. CI publishes the seed and
+outcome table even when the baseline comparison fails.
 
 ## Pending export
 

@@ -485,6 +485,7 @@
       "id": "array_shift.pass-f",
       "source": "fixtures/campaigns/array_shift.pass.c",
       "function": "f",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -499,6 +500,7 @@
       "id": "avl.pass-get_height",
       "source": "fixtures/campaigns/avl.pass.c",
       "function": "get_height",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -513,6 +515,7 @@
       "id": "avl_bounded.pass-avl_id",
       "source": "fixtures/campaigns/avl_bounded.pass.c",
       "function": "avl_id",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -597,6 +600,7 @@
       "id": "bst.flaky-map_insert",
       "source": "fixtures/campaigns/bst.flaky.c",
       "function": "map_insert",
+      "duration_seconds": 10,
       "max_generator_size": 32,
       "intent": "finding",
       "expected": {
@@ -604,8 +608,7 @@
           "outcome": "finding"
         },
         "darcy": {
-          "outcome": "pass",
-          "reason": "The intentional duplicate-key bug produced no confirmed finding with Darcy, seed 0 and a one-second budget; retain the finding intent explicitly."
+          "outcome": "finding"
         }
       }
     },
@@ -1111,6 +1114,7 @@
       "id": "range.fail-range",
       "source": "fixtures/campaigns/range.fail.c",
       "function": "range",
+      "duration_seconds": 10,
       "intent": "finding",
       "expected": {
         "bennet": {
@@ -1118,7 +1122,7 @@
         },
         "darcy": {
           "outcome": "pass",
-          "reason": "The postcondition fails only when len >= 10. Darcy now dispatches inputs, but with seed 0 and one second none reaches that length, so the campaign completes without a finding. Bennet confirms the finding."
+          "reason": "The postcondition fails only when len >= 10. Darcy dispatches inputs, but in ten seconds none reaches that length under any seed tried, so the campaign completes without a finding. Bennet confirms the finding."
         }
       }
     },
@@ -1422,6 +1426,7 @@
       "id": "slf_sized_stack.pass-pop",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "pop",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1436,6 +1441,7 @@
       "id": "slf_sized_stack.pass-push",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "push",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1450,6 +1456,7 @@
       "id": "slf_sized_stack.pass-sizeOf",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "sizeOf",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1464,6 +1471,7 @@
       "id": "slf_sized_stack.pass-top",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "top",
+      "duration_seconds": 10,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1492,6 +1500,7 @@
       "id": "sorted_list.insert.flaky-insert",
       "source": "fixtures/campaigns/sorted_list.insert.flaky.c",
       "function": "insert",
+      "duration_seconds": 10,
       "intent": "finding",
       "expected": {
         "bennet": {
@@ -1534,6 +1543,7 @@
       "id": "sorted_list_alt.insert.flaky-insert",
       "source": "fixtures/campaigns/sorted_list_alt.insert.flaky.c",
       "function": "insert",
+      "duration_seconds": 10,
       "intent": "finding",
       "expected": {
         "bennet": {

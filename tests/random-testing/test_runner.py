@@ -223,6 +223,27 @@ class RunnerTests(unittest.TestCase):
         campaigns.assert_called_once()
         self.assertIs(campaigns.call_args.args[2], runner.run_status)
 
+    def test_seed_is_forwarded_to_campaigns(self):
+        for argument, check in (
+            (None, lambda seed: seed is None),
+            ("12", lambda seed: seed == 12),
+            ("random", lambda seed: type(seed) is int and 0 <= seed < 1 << 32),
+        ):
+            with self.subTest(argument=argument), \
+                 mock.patch.object(runner, "check_campaigns") as campaigns:
+                extra = [] if argument is None else ["--seed", argument]
+                self.assertEqual(runner.main(["--campaigns-only", *extra]), 0)
+                self.assertTrue(check(campaigns.call_args.kwargs["seed"]))
+
+    def test_seed_is_rejected_without_campaigns_or_when_malformed(self):
+        for arguments in (["--unit-only", "--seed", "1"], ["--builds-only", "--seed", "random"],
+                          ["--seed", "-1"], ["--seed", "x"]):
+            with self.subTest(arguments=arguments), \
+                 contextlib.redirect_stderr(io.StringIO()), \
+                 self.assertRaises(SystemExit) as raised:
+                runner.main(arguments)
+            self.assertEqual(raised.exception.code, 2)
+
     def test_austen_only_runs_builds_and_campaigns_without_ounit(self):
         with mock.patch.object(runner, "run_command") as command, \
              mock.patch.object(runner, "check_builds") as builds, \

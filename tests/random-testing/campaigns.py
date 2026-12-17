@@ -108,10 +108,10 @@ def load_manifest(path):
         require(selection not in selections, f"duplicate fixture/function selection: {relative}:{name}")
         selections.add(selection)
         sources.add(source)
-        if "max_generator_size" in case:
-            size = case["max_generator_size"]
-            require(type(size) is int and size > 0,
-                    f"{case_id}: max_generator_size must be a positive integer")
+        for field in ("max_generator_size", "duration_seconds"):
+            if field in case:
+                require(type(case[field]) is int and 0 < case[field] <= UINT64_MAX,
+                        f"{case_id}: {field} must be a positive integer")
         intent = case.get("intent")
         require(intent in ("pass", "finding"), f"{case_id}: invalid fixture intent")
         expected = case.get("expected")
@@ -258,9 +258,10 @@ def classify_report(report, status, *, fn, engine, duration, seed, max_generator
     return {"outcome": "finding" if confirmed else "pass"}
 
 
-def _write_summary(root, rows):
+def _write_summary(root, rows, seed):
     (root / "summary.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
-    lines = ["| Case | Engine | Intent | Expected | Actual | Changed | Rejections |",
+    lines = [f"Campaign seed: {seed}", "",
+             "| Case | Engine | Intent | Expected | Actual | Changed | Rejections |",
              "|---|---|---|---|---|---|---|"]
     for row in rows:
         lines.append("| " + " | ".join(str(row[key]).replace("|", "\\|").replace("\n", " ")
@@ -268,22 +269,29 @@ def _write_summary(root, rows):
     (root / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, engine=None):
-    """Run each selected function/engine once and fail on any baseline change."""
+def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, engine=None, seed=None):
+    """Run each selected function/engine once and fail on any baseline change.
+
+    `seed` replaces the manifest's seed. The expected outcomes stay the same:
+    a finding that only one seed reaches is not reliably found.
+    """
     manifest_path = Path(manifest_path) if manifest_path is not None else TEST_ROOT / "campaigns.json"
     manifest = load_manifest(manifest_path)
     require(engine is None or engine in ENGINES, f"unknown campaign engine: {engine}")
+    seed = manifest["seed"] if seed is None else counter({"seed": seed}, "seed")
     root = output_root / "campaigns"
     root.mkdir()
     rows = []
-    _write_summary(root, rows)
+    print(f"Campaign seed: {seed}", flush=True)
+    _write_summary(root, rows, seed)
     status = run_command(["dune", "build", "bin/main.exe", "--profile=dev"], root / "build.log", timeout)
     require(status == 0, f"CN campaign build exited with status {status}")
     build_directory = Path(os.environ.get("DUNE_BUILD_DIR", "_build"))
     executable = (REPO_ROOT / build_directory / "default/bin/main.exe").resolve()
-    duration, seed = manifest["duration_seconds"], manifest["seed"]
     changes = []
     for case in manifest["cases"]:
+        # A case may widen its own window; the manifest value is the default.
+        duration = case.get("duration_seconds", manifest["duration_seconds"])
         for selected_engine in ((engine,) if engine else ENGINES):
             expected = case["expected"][selected_engine]
             output = root / case["id"] / selected_engine
@@ -326,5 +334,5 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                 row["error"] = str(error) or "interrupted"
                 raise
             finally:
-                _write_summary(root, rows)
-    require(not changes, "Campaign outcome baseline changed:\n" + "\n".join(changes))
+                _write_summary(root, rows, seed)
+    require(not changes, f"Campaign outcome baseline changed (seed {seed}):\n" + "\n".join(changes))

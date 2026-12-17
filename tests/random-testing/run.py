@@ -4,6 +4,7 @@
 import argparse
 import math
 import os
+import random
 from pathlib import Path
 import shlex
 import shutil
@@ -13,7 +14,7 @@ import sys
 import tempfile
 import threading
 
-from campaigns import REPO_ROOT, check_campaigns, read_json, require
+from campaigns import REPO_ROOT, UINT64_MAX, check_campaigns, read_json, require
 
 
 FIXTURES = Path("tests/random-testing/fixtures/austen")
@@ -231,6 +232,19 @@ def positive_timeout(value):
     return timeout
 
 
+def campaign_seed(value):
+    if value == "random":
+        return random.SystemRandom().randrange(1 << 32)
+    error = argparse.ArgumentTypeError("seed must be `random` or a nonnegative 64-bit integer")
+    try:
+        seed = int(value)
+    except ValueError:
+        raise error from None
+    if not 0 <= seed <= UINT64_MAX:
+        raise error
+    return seed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     suites = parser.add_mutually_exclusive_group()
@@ -258,7 +272,14 @@ def main(argv=None):
         "--output-dir", type=Path,
         help="retain logs and artifacts in a fresh run-* directory beneath this path",
     )
+    parser.add_argument(
+        "--seed", type=campaign_seed, metavar="SEED|random",
+        help="campaign seed replacing the manifest's; `random` draws a fresh one "
+             "and prints it (default: the manifest seed)",
+    )
     args = parser.parse_args(argv)
+    if args.seed is not None and (args.unit_only or args.builds_only):
+        parser.error("--seed applies only to campaigns")
     output_root = None
     try:
         if args.output_dir is not None:
@@ -279,7 +300,7 @@ def main(argv=None):
         if not (args.unit_only or args.campaigns_only):
             check_builds(output_root, args.timeout)
         if not (args.unit_only or args.builds_only):
-            check_campaigns(output_root, args.timeout, run_status)
+            check_campaigns(output_root, args.timeout, run_status, seed=args.seed)
     except (OSError, RuntimeError) as error:
         print(f"Random testing failed: {error}", file=sys.stderr, flush=True)
         if output_root is not None:

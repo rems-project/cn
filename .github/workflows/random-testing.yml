@@ -30,7 +30,11 @@ jobs:
           - suite: Austen builds and campaigns
             mode: austen
             version: '4.14.1'
-            args: --austen-only
+            # A fresh campaign seed each run: a finding that only one seed
+            # reaches is not reliably found. The seed is printed in the log
+            # and the job summary; rerun it with
+            # `run.py --campaigns-only --seed N`.
+            args: --austen-only --seed random
 
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -134,7 +138,7 @@ jobs:
           key: ${{ steps.cache-austen-restore.outputs.cache-primary-key }}
 
       - name: Run random-testing regressions
-        timeout-minutes: 15
+        timeout-minutes: 25
         run: |
           opam switch ${{ matrix.version }}
           eval $(opam env --switch=${{ matrix.version }})
@@ -143,7 +147,7 @@ jobs:
             --output-dir "$RUNNER_TEMP/random-testing"
 
       - name: Upload test diagnostics
-        if: always()
+        if: always() && matrix.mode == 'unit'
         uses: actions/upload-artifact@v4
         with:
           name: random-testing-${{ matrix.mode }}-ocaml-${{ matrix.version }}

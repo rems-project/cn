@@ -180,28 +180,59 @@ class CampaignTests(unittest.TestCase):
         self.assertTrue(all(not row["changed"] for row in self.summary()))
         self.assertTrue((self.output / "campaigns/summary.md").is_file())
 
-    def sized_report(self, size):
+    @staticmethod
+    def configured_report(top=(), **configuration):
+        """A successful report with top-level and configuration fields replaced."""
         def report(engine):
             contents = successful_report(engine)
-            if size is not None:
-                contents["provenance"]["configuration"]["max_generator_size"] = size
+            contents.update(top)
+            contents["provenance"]["configuration"].update(configuration)
             return contents
         return report
 
     def test_forwards_a_case_generator_size(self):
         self.contents["cases"][0]["max_generator_size"] = 32
         self.write_manifest()
-        self.run_campaigns(self.fake_command(self.sized_report(32)))
+        self.run_campaigns(self.fake_command(self.configured_report(max_generator_size=32)))
         for command in self.commands[1:]:
             self.assertIn("--max-generator-size=32", command)
         self.assertTrue(all(row["actual"] == "pass" for row in self.summary()))
 
+    def test_seed_override_replaces_the_manifest_seed(self):
+        report = self.configured_report({"seed": 7}, seed=7)
+        self.run_campaigns(self.fake_command(report), seed=7)
+        for command in self.commands[1:]:
+            self.assertIn("--seed=7", command)
+        self.assertTrue(all(row["actual"] == "pass" for row in self.summary()))
+        self.assertIn("Campaign seed: 7", (self.output / "campaigns/summary.md").read_text())
+
+    def test_rejects_an_invalid_or_unhonoured_seed_override(self):
+        with self.assertRaisesRegex(RuntimeError, "seed"):
+            self.run_campaigns(self.fake_command(successful_report), seed=-1)
+        with self.assertRaisesRegex(RuntimeError, "seed"):
+            self.run_campaigns(self.fake_command(successful_report), seed=7)
+
+    def test_forwards_a_case_duration(self):
+        self.contents["cases"][0]["duration_seconds"] = 5
+        report = self.configured_report({"duration": 5}, function_duration_seconds=5)
+        self.write_manifest()
+        self.run_campaigns(self.fake_command(report))
+        for command in self.commands[1:]:
+            self.assertIn("--until-timeout=5", command)
+        self.assertTrue(all(row["actual"] == "pass" for row in self.summary()))
+
+    def test_rejects_a_report_at_the_default_duration_for_a_widened_case(self):
+        self.contents["cases"][0]["duration_seconds"] = 5
+        self.write_manifest()
+        with self.assertRaisesRegex(RuntimeError, "duration"):
+            self.run_campaigns(self.fake_command(successful_report))
+
     def test_rejects_a_report_at_another_generator_size(self):
         self.contents["cases"][0]["max_generator_size"] = 32
         self.write_manifest()
-        for size in (100, None):
-            with self.subTest(size=size):
-                report = self.sized_report(size)("bennet")
+        for configuration in ({"max_generator_size": 100}, {}):
+            with self.subTest(configuration=configuration):
+                report = self.configured_report(**configuration)("bennet")
                 with self.assertRaisesRegex(RuntimeError, "max_generator_size"):
                     campaigns.classify_report(report, 0, fn="target", engine="bennet", duration=1,
                                               seed=0, max_generator_size=32)
@@ -470,6 +501,7 @@ class CampaignTests(unittest.TestCase):
             ("missing file", lambda contents: contents["cases"][0].update(source="fixtures/campaigns/missing.c")),
             ("missing engine", lambda contents: contents["cases"][0]["expected"].pop("darcy")),
             ("bad intent", lambda contents: contents["cases"][0].update(intent="skip")),
+            ("zero case duration", lambda contents: contents["cases"][0].update(duration_seconds=0)),
             ("zero size", lambda contents: contents["cases"][0].update(max_generator_size=0)),
             ("unknown outcome", lambda contents: contents["cases"][0]["expected"]["bennet"].update(outcome="skip")),
             ("no differing reason", lambda contents: contents["cases"][0]["expected"]["bennet"].update(outcome="finding")),
