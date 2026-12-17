@@ -1,0 +1,7 @@
+../fixtures/legacy/learn_cast.special.c:4:16: error: Type error
+        0i32 < x;
+               ^
+Expression 'x' has type 'integer'.
+I expected it to have type 'i32' because of ../fixtures/legacy/learn_cast.special.c:4:9:
+        0i32 < x;
+        ^

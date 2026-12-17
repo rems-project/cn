@@ -1,0 +1,132 @@
+(test
+ (name test_runner)
+ (deps
+  (package cn))
+ (libraries cn ounit2 unix zarith)
+ (action
+  (setenv
+   CN_TEST_EXE
+   %{exe:../../../bin/main.exe}
+   (setenv
+    CN_ENUM_ARGUMENT_FIXTURE
+    %{dep:../fixtures/spec_export/enum_argument.c}
+    (setenv
+     CN_ENUM_RETURN_FIXTURE
+     %{dep:../fixtures/spec_export/enum_return.c}
+     (setenv
+      CN_MIXED_EXPORT_FIXTURE
+      %{dep:../fixtures/spec_export/mixed.c}
+      (setenv
+       CN_AUSTEN_SCALAR_FIXTURE
+       %{dep:../fixtures/austen/scalar.c}
+       (setenv
+        CN_AUSTEN_FORCED_INCLUDE
+        %{dep:../fixtures/austen/include/forced.h}
+        (setenv
+         CN_EXPORT_WIDTHS_FIXTURE
+         %{dep:../fixtures/campaigns/export_widths.pass.c}
+         (setenv
+          CN_UNINIT_VALUE_FIXTURE
+          %{dep:../fixtures/spec_export/uninit_value.c}
+          (setenv
+           CN_SHIFT_EXPORT_FIXTURE
+           %{dep:../fixtures/campaigns/array_shift.pass.c}
+           (run ./test_runner.exe))))))))))))
+
+; Legacy fixtures that could not be adapted to Austen. Each is kept to record
+; how it breaks: `cn test export` must reject it at the CN frontend with exactly
+; the recorded diagnostic, exit status 1, and no specification JSON. A changed
+; diagnostic fails `dune test`; after reviewing it, accept it with `dune promote`.
+; If a fixture ever exports cleanly, migrate it to ../fixtures/campaigns instead.
+
+(rule
+ (targets array2d.buggy.actual)
+ (deps ../fixtures/legacy/array2d.buggy.c)
+ (action
+  (progn
+   (with-accepted-exit-codes
+    1
+    (with-stderr-to
+     array2d.buggy.actual
+     (run
+      %{exe:../../../bin/main.exe}
+      test
+      export
+      ../fixtures/legacy/array2d.buggy.c
+      -o
+      array2d.buggy.spec.json)))
+   (system "test ! -e array2d.buggy.spec.json"))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff legacy_golden/array2d.buggy.golden array2d.buggy.actual)))
+
+(rule
+ (targets bitwise_mask.pass.actual)
+ (deps ../fixtures/legacy/bitwise_mask.pass.c)
+ (action
+  (progn
+   (with-accepted-exit-codes
+    1
+    (with-stderr-to
+     bitwise_mask.pass.actual
+     (run
+      %{exe:../../../bin/main.exe}
+      test
+      export
+      ../fixtures/legacy/bitwise_mask.pass.c
+      -o
+      bitwise_mask.pass.spec.json)))
+   (system "test ! -e bitwise_mask.pass.spec.json"))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff legacy_golden/bitwise_mask.pass.golden bitwise_mask.pass.actual)))
+
+(rule
+ (targets cast_equality.pass.actual)
+ (deps ../fixtures/legacy/cast_equality.pass.c)
+ (action
+  (progn
+   (with-accepted-exit-codes
+    1
+    (with-stderr-to
+     cast_equality.pass.actual
+     (run
+      %{exe:../../../bin/main.exe}
+      test
+      export
+      ../fixtures/legacy/cast_equality.pass.c
+      -o
+      cast_equality.pass.spec.json)))
+   (system "test ! -e cast_equality.pass.spec.json"))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff legacy_golden/cast_equality.pass.golden cast_equality.pass.actual)))
+
+(rule
+ (targets learn_cast.special.actual)
+ (deps ../fixtures/legacy/learn_cast.special.c)
+ (action
+  (progn
+   (with-accepted-exit-codes
+    1
+    (with-stderr-to
+     learn_cast.special.actual
+     (run
+      %{exe:../../../bin/main.exe}
+      test
+      export
+      ../fixtures/legacy/learn_cast.special.c
+      -o
+      learn_cast.special.spec.json)))
+   (system "test ! -e learn_cast.special.spec.json"))))
+
+(rule
+ (alias runtest)
+ (action
+  (diff legacy_golden/learn_cast.special.golden learn_cast.special.actual)))

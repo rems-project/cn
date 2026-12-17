@@ -1,0 +1,4 @@
+../fixtures/legacy/array2d.buggy.c:6:10: error: Mismatched types.
+    take V = each(u32 j; j < 10u32) {
+         ^
+Expected value of type 'integer' but found value of type 'u32'

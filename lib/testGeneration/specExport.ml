@@ -4,8 +4,8 @@
    `austen-spec` crate ports CN's `ArgumentTypes` / `LogicalArgumentTypes` /
    `Request` / `Definition` / `Terms` / `BaseTypes` / `Sctypes` type for type
    and reads them as serde JSON. Until now those files were hand-written,
-   which capped its corpus at four toy fixtures; this exports the real thing,
-   so `tests/cn-test-gen/src/*.c` can be driven through that pipeline.
+   which capped its corpus at four toy fixtures. This exporter produces the
+   specifications consumed by the Austen-backed random-testing fixtures.
 
    Why hand-written rather than [@@deriving yojson]: serde's encoding and the
    ppx's do not agree. serde renders an externally-tagged enum as an object
@@ -24,7 +24,10 @@
    `Definition.Function.emit_coq`, and the `Extract.fn_body` half of the
    argument type's terminal — the `cn_statement`s and loop invariants inside
    the body, which are neither pre- nor postcondition. Operators are
-   normalized rather than transcribed: see `json_of_unop` below. *)
+   normalized rather than transcribed: see `json_of_unop` below. Before
+   serialization, SpecExportLower gives C arguments and owned memory their
+   finite storage types and converts their logical values to CN integers and
+   records. The lowering is local to export and does not change CN typing. *)
 
 module BT = BaseTypes
 module T = Terms.Normal
@@ -34,6 +37,7 @@ module LRT = LogicalReturnTypes
 module AT = ArgumentTypes
 module RT = ReturnTypes
 module Req = Request
+module Lower = SpecExportLower
 
 type json = Yojson.Safe.t
 
@@ -60,7 +64,7 @@ let pair (a : json) (b : json) : json = `List [ a; b ]
 (* A CN construct AustenTest's specification language cannot carry. Raised
    anywhere inside a function's export and handled at the top level, where it
    becomes a warning that skips exporting that one function. *)
-exception Unrepresentable of string
+exception Unrepresentable = Lower.Unrepresentable
 
 (* `austen_gen::Sym`. `name` is an `Option<String>`: an anonymous Cerberus
    symbol has no description to render, and inventing one would make two
@@ -158,7 +162,7 @@ let rec json_of_sct (ct : Sctypes.t) : json =
       [ json_of_sct ct'; (match n with None -> `Null | Some n -> `Int n) ]
   | Sctypes.Pointer ct' -> newtype_variant "Pointer" (json_of_sct ct')
   | Sctypes.Struct tag -> newtype_variant "Struct" (json_of_sym tag)
-  | Sctypes.Union tag -> newtype_variant "Union" (json_of_sym tag)
+  | Sctypes.Union _ -> raise (Unrepresentable "a union type")
   | Sctypes.Function ((quals, ret), args, variadic) ->
     record_variant
       "Function"
@@ -244,7 +248,10 @@ let json_of_const : Terms.const -> json =
    bitwise counting operators). The *semantics* are the interpreted ones in
    every case, so the suffix says how to hand the term to Z3, not what the
    term means, and is dropped. The bitwise four have no un-suffixed CN
-   spelling to collapse into and are simply renamed. *)
+   spelling to collapse into and are simply renamed.
+
+   `abs` and the bit-counting operators on mathematical integers have no
+   AustenTest counterpart; a function that uses one is not exported. *)
 let json_of_unop : Terms.unop -> json =
   let open Terms in
   function
@@ -255,7 +262,7 @@ let json_of_unop : Terms.unop -> json =
   | BW_FFS -> unit_variant "BwFfs"
   | BW_FLS -> unit_variant "BwFls"
   | BW_Compl -> unit_variant "BwCompl"
-  | Abs -> failwith "todo"
+  | Abs -> raise (Unrepresentable "the `abs` operator")
 
 
 let json_of_binop : Terms.binop -> json =
@@ -276,10 +283,10 @@ let json_of_binop : Terms.binop -> json =
   | BW_Or -> unit_variant "BwOr"
   | ShiftLeft -> unit_variant "ShiftLeft"
   | ShiftRight -> unit_variant "ShiftRight"
-  | BW_CLZ_Z -> failwith "todo"
-  | BW_CTZ_Z -> failwith "todo"
-  | BW_FFS_Z -> failwith "todo"
-  | BW_FLS_Z -> failwith "todo"
+  | BW_CLZ_Z -> raise (Unrepresentable "the integer `clz` operator")
+  | BW_CTZ_Z -> raise (Unrepresentable "the integer `ctz` operator")
+  | BW_FFS_Z -> raise (Unrepresentable "the integer `ffs` operator")
+  | BW_FLS_Z -> raise (Unrepresentable "the integer `fls` operator")
   | LT -> unit_variant "Lt"
   | LE -> unit_variant "Le"
   | Min -> unit_variant "Min"
@@ -364,13 +371,20 @@ and json_of_term (t : BT.t Terms.term) : json =
   | MemberShift (x, tag, id) ->
     tuple_variant "MemberShift" [ json_of_it x; json_of_sym tag; json_of_id id ]
   | ArrayShift { base; ct; index } ->
+    (* Austen consumes an unsigned pointer-width bitvector in both CN modes. *)
+    let uintptr = BT.Bits (BT.Unsigned, Memory.size_of_pointer * Memory.bits_per_byte) in
+    let index = MakeTerm.cast_ uintptr index (T.get_loc index) in
     record_variant
       "ArrayShift"
       [ ("base", json_of_it base); ("ct", json_of_sct ct); ("index", json_of_it index) ]
-  | AddrAllocId { addr; allocid } ->
-    record_variant
-      "AddrAllocId"
-      [ ("addr", json_of_it addr); ("allocid", json_of_it allocid) ]
+  | AddrAllocId { addr; allocid = IT (Cast (BT.Alloc_id, loc), _, _) }
+    when BT.equal (T.get_bt loc) (BT.Loc ()) ->
+    (* Austen has only the pointer-provenance form, which is what
+       [MakeTerm.copyAllocId_] builds. *)
+    record_variant "CopyAllocId" [ ("addr", json_of_it addr); ("loc", json_of_it loc) ]
+  | AddrAllocId _ ->
+    raise
+      (Unrepresentable "a pointer built from an allocation ID that is not a pointer's")
   | HasAllocId x -> newtype_variant "HasAllocId" (json_of_it x)
   | SizeOf ct -> newtype_variant "SizeOf" (json_of_sct ct)
   | OffsetOf (tag, id) -> tuple_variant "OffsetOf" [ json_of_sym tag; json_of_id id ]
@@ -405,11 +419,8 @@ and json_of_term (t : BT.t Terms.term) : json =
   | CN_Some x -> newtype_variant "CnSome" (json_of_it x)
   | IsSome x -> newtype_variant "IsSome" (json_of_it x)
   | GetOpt x -> newtype_variant "GetOpt" (json_of_it x)
-  | FromBytes (ct, x) -> tuple_variant "FromBytes" [ json_of_sct ct; json_of_it x ]
-  | FromBytesInit (ct, x) ->
-    tuple_variant "FromBytesInit" [ json_of_sct ct; json_of_it x ]
-  | FromBytesGood (ct, x) ->
-    tuple_variant "FromBytesGood" [ json_of_sct ct; json_of_it x ]
+  | FromBytes _ | FromBytesInit _ | FromBytesGood _ ->
+    raise (Unrepresentable "a conversion from bytes")
 
 
 (* ------------------------------------------------- constraints, requests *)
@@ -594,10 +605,18 @@ let json_of_datatype (name : Sym.t) (dt : Mucore.datatype) : json =
 
 (* ----------------------------------------------------------------- CType *)
 
+let struct_reason tag =
+  "struct "
+  ^ Sym.pp_string_no_nums tag
+  ^ " because its layout contains or refers to a flexible array member"
+
+
+let unsupported_struct tag = raise (Unrepresentable (struct_reason tag))
+
 (* AustenTest's `CType` is its own type, distinct from `Sctype`: the C
    signature as the shim needs it, and internally tagged
    ({"kind": "int", "bits": 32, "signed": true}). *)
-let rec json_of_ctype (ct : Sctypes.t) : json =
+let rec json_of_ctype ~unavailable (ct : Sctypes.t) : json =
   match ct with
   | Sctypes.Void -> obj [ ("kind", `String "void") ]
   | Sctypes.Integer Sctypes.IntegerTypes.Bool -> obj [ ("kind", `String "bool") ]
@@ -611,38 +630,85 @@ let rec json_of_ctype (ct : Sctypes.t) : json =
         ("signed", `Bool (Memory.is_signed_integer_type ity))
       ]
   | Sctypes.Pointer ct' ->
-    obj [ ("kind", `String "pointer"); ("pointee", json_of_ctype ct') ]
+    obj [ ("kind", `String "pointer"); ("pointee", json_of_ctype ~unavailable ct') ]
   | Sctypes.Array (ct', _) ->
     (* Decay, which is what the C ABI does to an array parameter anyway. A
        struct *field* instead goes through [json_of_field_ctype] below, so its
        fixed bound remains part of the layout AustenTest sizes heap writes
        with. *)
-    obj [ ("kind", `String "pointer"); ("pointee", json_of_ctype ct') ]
+    obj [ ("kind", `String "pointer"); ("pointee", json_of_ctype ~unavailable ct') ]
   | Sctypes.Struct tag ->
+    if Sym.Set.mem tag unavailable then unsupported_struct tag;
     obj [ ("kind", `String "named"); ("name", `String (Sym.pp_string_no_nums tag)) ]
-  | Sctypes.Union _tag -> failwith "todo: union types"
+  | Sctypes.Union _ -> raise (Unrepresentable "a union type")
   | Sctypes.Function _ -> raise (Unrepresentable "a function type")
   | Sctypes.Byte -> raise (Unrepresentable "the `byte` type")
 
 
-let rec json_of_field_ctype (ct : Sctypes.t) : json =
+let rec json_of_field_ctype ~unavailable (ct : Sctypes.t) : json =
   match ct with
   | Sctypes.Array (ct', Some length) ->
     obj
       [ ("kind", `String "array");
-        ("element", json_of_field_ctype ct');
+        ("element", json_of_field_ctype ~unavailable ct');
         ("length", `Int length)
       ]
   | Sctypes.Array (_, None) -> raise (Unrepresentable "an unsized array field")
-  | _ -> json_of_ctype ct
+  | _ -> json_of_ctype ~unavailable ct
 
 
 (* ------------------------------------------------------------ collectors *)
 
+(* The struct a C type names, directly or behind pointers and arrays. *)
+let rec named_struct = function
+  | Sctypes.Struct tag -> Some tag
+  | Sctypes.Pointer ct | Sctypes.Array (ct, _) -> named_struct ct
+  | _ -> None
+
+
+(* Austen resolves named field types through the layout table, including names
+   behind pointers and arrays. Omit flexible layouts and everything that
+   depends on them so the remaining definitions resolve. *)
+let unavailable_structs (prog5 : unit Mucore.file) =
+  let flexible, dependents =
+    Pmap.fold
+      (fun tag def (flexible, dependents) ->
+         match def with
+         | Mucore.UnionDef _ -> (flexible, dependents)
+         | Mucore.StructDef (_, Some _) -> (tag :: flexible, dependents)
+         | Mucore.StructDef layout ->
+           let fields, _ = Memory.struct_member_types layout in
+           let dependents =
+             List.fold_left
+               (fun dependents (_, ct) ->
+                  match named_struct ct with
+                  | None -> dependents
+                  | Some referenced ->
+                    Sym.Map.update
+                      referenced
+                      (fun tags -> Some (tag :: Option.value ~default:[] tags))
+                      dependents)
+               dependents
+               fields
+           in
+           (flexible, dependents))
+      prog5.tagDefs
+      ([], Sym.Map.empty)
+  in
+  let rec collect seen = function
+    | [] -> seen
+    | tag :: rest when Sym.Set.mem tag seen -> collect seen rest
+    | tag :: rest ->
+      let dependents = Option.value ~default:[] (Sym.Map.find_opt tag dependents) in
+      collect (Sym.Set.add tag seen) (List.rev_append dependents rest)
+  in
+  collect Sym.Set.empty flexible
+
+
 (* `types`: the struct layouts, from which AustenTest computes member offsets
    and hence the extent of a whole-node `asgn`. `Memory.member_types` drops
    the padding pieces. *)
-let json_of_structs (prog5 : unit Mucore.file) : json list =
+let json_of_structs ~unavailable (prog5 : unit Mucore.file) : json list =
   Pmap.fold
     (fun tag (def : Mucore.tag_definition) acc ->
        match def with
@@ -653,13 +719,13 @@ let json_of_structs (prog5 : unit Mucore.file) : json list =
                ^ Sym.pp_string_no_nums tag
                ^ " has no AustenTest counterpart and is not exported"));
          acc
+       | Mucore.StructDef _ when Sym.Set.mem tag unavailable -> acc
        | Mucore.StructDef layout ->
-         let member_types, fam = Memory.struct_member_types layout in
-         (match fam with None -> () | Some _ -> failwith "todo: flexible array members");
+         let member_types, _ = Memory.struct_member_types layout in
          let fields =
            List.map
              (fun (id, ct) ->
-                let ty = json_of_field_ctype ct in
+                let ty = json_of_field_ctype ~unavailable ct in
                 obj [ ("name", `String (Id.get_string id)); ("type", ty) ])
              member_types
          in
@@ -822,24 +888,34 @@ let global_declaration sigma prog5 (sym : Sym.t) (ct : Sctypes.t) =
    emitted serde symbol record means this collector automatically covers every
    exported term position, including postconditions and logical functions,
    without maintaining a second free-variable walk beside the serializer. *)
-let rec json_mentions_sym (sym : Sym.t) (j : json) : bool =
+let rec find_sym_num : 'a. (int -> 'a option) -> json -> 'a option =
+  fun f j ->
   match j with
   | `Assoc fields ->
     let here =
       match List.assoc_opt String.equal "num" fields with
-      | Some (`Int n) -> Int.equal n (Sym.num sym)
-      | _ -> false
+      | Some (`Int n) -> f n
+      | _ -> None
     in
-    here || List.exists (fun (_, value) -> json_mentions_sym sym value) fields
-  | `List values -> List.exists (json_mentions_sym sym) values
-  | _ -> false
+    (match here with
+     | Some _ -> here
+     | None -> List.find_map (fun (_, value) -> find_sym_num f value) fields)
+  | `List values -> List.find_map (find_sym_num f) values
+  | _ -> None
 
+
+let json_mentions_sym (sym : Sym.t) (j : json) : bool =
+  Option.is_some
+    (find_sym_num (fun n -> if Int.equal n (Sym.num sym) then Some () else None) j)
+
+
+let global_ctype = function Mucore.GlobalDef (ct, _) | Mucore.GlobalDecl ct -> ct
 
 let json_of_global sigma prog5 owner (surface : json) (sym, glob) : json option =
   if not (json_mentions_sym sym surface) then
     None
   else (
-    let ct = match glob with Mucore.GlobalDef (ct, _) | Mucore.GlobalDecl ct -> ct in
+    let ct = global_ctype glob in
     let quals = global_declaration sigma prog5 sym ct in
     let linkage =
       json_of_global_linkage
@@ -864,20 +940,27 @@ let json_of_function_linkage (test : Test.t) : json =
     `String "external"
 
 
-let json_of_test _filename sigma (test : Test.t) : json =
-  let name = Sym.pp_string test.fn in
+(* The name a function is exported under, by which AustenTest's --function
+   selects it. *)
+let exported_name (test : Test.t) : string = Sym.pp_string test.fn
+
+let json_of_test ~unavailable lower sigma (test : Test.t) : json =
+  let name = exported_name test in
   let params, ret = c_signature sigma test.fn in
+  let params_json =
+    List.map
+      (fun (pname, ct) ->
+         obj [ ("name", `String pname); ("type", json_of_ctype ~unavailable ct) ])
+      params
+  in
+  let ret_json = json_of_ctype ~unavailable ret in
+  let test = Lower.lower_test lower ~params:(List.map snd params) ~ret test in
   let post, _fn_body = AT.get_return test.internal in
   obj
     [ ("name", `String name);
       ("linkage", json_of_function_linkage test);
-      ( "params",
-        `List
-          (List.map
-             (fun (pname, ct) ->
-                obj [ ("name", `String pname); ("type", json_of_ctype ct) ])
-             params) );
-      ("return", json_of_ctype ret);
+      ("params", `List params_json);
+      ("return", ret_json);
       (* AustenTest's ArgType terminal is `()`: it generates inputs, and the
          terminal is where CN keeps the things that are not inputs. *)
       ("internal", json_of_at (fun _ -> `Null) test.internal);
@@ -900,15 +983,146 @@ let json_of_test _filename sigma (test : Test.t) : json =
    Computed from the emitted JSON rather than taken from `Sym.fresh_int ()`
    so the file is reproducible: the global counter depends on how much of the
    pipeline has run, so exporting it would churn every file on every run. *)
-let rec max_sym_num (j : json) : int =
+let rec max_sym_num ~skip (j : json) : int =
   match j with
   | `Assoc fields ->
     let here =
-      match List.assoc_opt String.equal "num" fields with Some (`Int n) -> n | _ -> -1
+      match List.assoc_opt String.equal "num" fields with
+      | Some (`Int n) when not (skip n) -> n
+      | _ -> -1
     in
-    List.fold_left (fun acc (_, v) -> max acc (max_sym_num v)) here fields
-  | `List xs -> List.fold_left (fun acc v -> max acc (max_sym_num v)) (-1) xs
+    List.fold_left (fun acc (_, v) -> max acc (max_sym_num ~skip v)) here fields
+  | `List xs -> List.fold_left (fun acc v -> max acc (max_sym_num ~skip v)) (-1) xs
   | _ -> -1
+
+
+(* ----------------------------------------------------------- definitions *)
+
+(* The specification-level definitions of the module, serialized once so that
+   those depending on something AustenTest cannot represent can be dropped
+   before the functions are numbered. *)
+type definition_kind =
+  | Predicate
+  | Datatype
+  | Logical_function
+
+type definition =
+  { kind : definition_kind;
+    name : Sym.t;
+    constructors : Sym.t list; (* of a datatype: terms refer to it by these too *)
+    user_written : bool; (* false for the helper predicates lowering adds *)
+    json : json
+  }
+
+let definitions ~helpers (prog5 : unit Mucore.file) : definition list =
+  let predicate user_written (name, p) =
+    { kind = Predicate;
+      name;
+      constructors = [];
+      user_written;
+      json = json_of_predicate name p
+    }
+  in
+  List.map (predicate true) prog5.resource_predicates
+  @ List.map (predicate false) helpers
+  @ List.map
+      (fun (name, (dt : Mucore.datatype)) ->
+         { kind = Datatype;
+           name;
+           constructors = List.map fst dt.cases;
+           user_written = true;
+           json = json_of_datatype name dt
+         })
+      prog5.datatypes
+  @ List.map
+      (fun (name, f) ->
+         { kind = Logical_function;
+           name;
+           constructors = [];
+           user_written = true;
+           json = json_of_logical_function name f
+         })
+      prog5.logical_predicates
+
+
+module IntMap = Map.Make (Int)
+
+(* The first thing in [json] that is in [unsupported], which maps symbol
+   numbers to what AustenTest cannot represent about them. *)
+let unsupported_mention (unsupported : string IntMap.t) (j : json) : string option =
+  if IntMap.is_empty unsupported then
+    None
+  else
+    find_sym_num (fun n -> IntMap.find_opt n unsupported) j
+
+
+(* Drop the definitions that mention an unavailable layout, a global of such
+   a type, or a definition dropped for that reason, until none is left. One
+   such definition must not cost the functions that do not use it their
+   export. Returns the surviving definitions, in their original order, with
+   everything a function must not mention either. *)
+let drop_unsupported_definitions
+      ~not_exporting
+      ~unavailable
+      (prog5 : unit Mucore.file)
+      (definitions : definition list)
+  : definition list * string IntMap.t
+  =
+  let unsupported =
+    Sym.Set.fold
+      (fun tag acc -> IntMap.add (Sym.num tag) (struct_reason tag) acc)
+      unavailable
+      IntMap.empty
+  in
+  let unsupported =
+    List.fold_left
+      (fun acc (sym, glob) ->
+         match named_struct (global_ctype glob) with
+         | Some tag when Sym.Set.mem tag unavailable ->
+           IntMap.add
+             (Sym.num sym)
+             ("global "
+              ^ Sym.pp_string_no_nums sym
+              ^ " because its type refers to a flexible array member")
+             acc
+         | _ -> acc)
+      unsupported
+      prog5.globs
+  in
+  let kind_name = function
+    | Predicate -> "predicate"
+    | Datatype -> "datatype"
+    | Logical_function -> "logical function"
+  in
+  let rec go unsupported definitions =
+    let dropped, kept =
+      List.partition_map
+        (fun (d : definition) ->
+           match unsupported_mention unsupported d.json with
+           | Some what -> Left (d, what)
+           | None -> Right d)
+        definitions
+    in
+    match dropped with
+    | [] -> (kept, unsupported)
+    | _ ->
+      let unsupported =
+        List.fold_left
+          (fun acc ((d : definition), what) ->
+             let described = kind_name d.kind ^ " " ^ Sym.pp_string_no_nums d.name in
+             if d.user_written then
+               not_exporting described what;
+             List.fold_left
+               (fun acc sym ->
+                  IntMap.add (Sym.num sym) (described ^ ", which depends on " ^ what) acc)
+               acc
+               (d.name :: d.constructors))
+          unsupported
+          dropped
+      in
+      go unsupported kept
+  in
+  go unsupported definitions
 
 
 (* ----------------------------------------------------------------- entry *)
@@ -917,29 +1131,30 @@ let rec max_sym_num (j : json) : int =
    function definition. The order of `functions` is the selector ABI:
    AustenTest prefixes each input with the exact zero-based position of its
    target in this array. MuCore's function map supplies CN's deterministic
-   definition-discovery order, and the filtering in [save] retains the
+   definition-discovery order, and the filtering in [prepare] retains the
    relative order of every survivor. *)
 let json_of_module
       ~filename
+      ~unavailable
       sigma
+      lower
       (prog5 : unit Mucore.file)
+      (definitions : definition list)
       (functions : (Test.t * string * json) list)
   : json
   =
+  let of_kind is_kind =
+    List.filter_map
+      (fun (d : definition) -> if is_kind d.kind then Some d.json else None)
+      definitions
+  in
   let surface_fields =
     [ ("filename", `String (Filename.basename filename));
-      ("types", `List (json_of_structs prog5));
-      ( "predicates",
-        `List
-          (List.map (fun (name, p) -> json_of_predicate name p) prog5.resource_predicates)
-      );
-      ( "datatypes",
-        `List (List.map (fun (name, dt) -> json_of_datatype name dt) prog5.datatypes) );
+      ("types", `List (json_of_structs ~unavailable prog5));
+      ("predicates", `List (of_kind (function Predicate -> true | _ -> false)));
+      ("datatypes", `List (of_kind (function Datatype -> true | _ -> false)));
       ( "logical_functions",
-        `List
-          (List.map
-             (fun (name, f) -> json_of_logical_function name f)
-             prog5.logical_predicates) );
+        `List (of_kind (function Logical_function -> true | _ -> false)) );
       ("functions", `List (List.map (fun (_, _, json) -> json) functions))
     ]
   in
@@ -950,14 +1165,18 @@ let json_of_module
   in
   let globals = List.filter_map (json_of_global sigma prog5 owner surface) prog5.globs in
   let fields = ("globals", `List globals) :: surface_fields in
-  obj (("next_sym", `Int (max_sym_num (obj fields) + 1)) :: fields)
+  let fields, next_sym = Lower.renumber lower ~max_sym_num fields in
+  obj (("next_sym", `Int next_sym) :: fields)
 
 
-(* Write one ordered specification module for the translation unit.
+(* Prepare one ordered specification module for every function definition in
+   the translation unit (see [TestRoots.functions_for_export]).
 
    A function whose signature AustenTest cannot represent is skipped with a
    warning rather than failing the run: the point of a corpus export is to
-   get as much across as possible and say plainly what did not make it. Its
+   get as much across as possible and say plainly what did not make it. The
+   same goes for a definition that depends on an unavailable layout, and for
+   the definitions and functions that depend on it in turn. A function's
    removal necessarily closes the selector array around it; the exact IDs are
    the positions in the module that is actually written, never positions in
    CN's pre-filter list.
@@ -966,63 +1185,103 @@ let json_of_module
    duplicate exported names refuses the entire module. Truncating would hide
    otherwise supported roots, while duplicate names would make
    AustenTest's --function filter ambiguous. *)
-let save ~path ~filename sigma prog5 (tests : Test.t list) : unit =
-  let functions =
-    List.filter_map
-      (fun (test : Test.t) ->
-         match json_of_test filename sigma test with
-         | function_json -> Some (test, test_name filename test, function_json)
-         | exception Unrepresentable what ->
-           Pp.warn_noloc
-             (Pp.string
-                ("not exporting "
-                 ^ Sym.pp_string_no_nums test.fn
-                 ^ " from "
-                 ^ Filename.basename filename
-                 ^ ": AustenTest cannot represent "
-                 ^ what));
-           None)
-      tests
+type prepared =
+  { json : json;
+    functions : (string * int) list (* exported names with their dispatch IDs *)
+  }
+
+let prepare ~filename sigma prog5 paused : prepared option =
+  let tests = TestRoots.functions_for_export prog5 paused in
+  let not_exporting what = Pp.warn_noloc (Pp.string ("not exporting " ^ what)) in
+  let refuse what =
+    not_exporting what;
+    None
   in
-  let rec duplicate_name seen = function
+  try
+    let unavailable = unavailable_structs prog5 in
+    let lower = Lower.create prog5 in
+    let prog5 = Lower.lower_definitions lower in
+    let cannot_represent name what =
+      not_exporting
+        (name
+         ^ " from "
+         ^ Filename.basename filename
+         ^ ": AustenTest cannot represent "
+         ^ what)
+    in
+    let functions =
+      List.filter_map
+        (fun (test : Test.t) ->
+           match json_of_test ~unavailable lower sigma test with
+           | function_json -> Some (test, test_name filename test, function_json)
+           | exception Unrepresentable what ->
+             cannot_represent (Sym.pp_string_no_nums test.fn) what;
+             None)
+        tests
+    in
+    (* Lowering the functions adds helper predicates, so the definitions are
+       serialized only now. *)
+    let definitions, unsupported =
+      drop_unsupported_definitions
+        ~not_exporting:cannot_represent
+        ~unavailable
+        prog5
+        (definitions ~helpers:(Lower.helpers lower) prog5)
+    in
+    let functions =
+      List.filter
+        (fun ((test : Test.t), _, function_json) ->
+           match unsupported_mention unsupported function_json with
+           | None -> true
+           | Some what ->
+             cannot_represent (Sym.pp_string_no_nums test.fn) what;
+             false)
+        functions
+    in
+    let rec duplicate_name seen = function
+      | [] -> None
+      | (_, name, _) :: rest ->
+        if List.exists (String.equal name) seen then
+          Some name
+        else
+          duplicate_name (name :: seen) rest
+    in
+    match functions with
     | [] -> None
-    | (_, name, _) :: rest ->
-      if List.exists (String.equal name) seen then
-        Some name
-      else
-        duplicate_name (name :: seen) rest
-  in
-  match functions with
-  | [] -> ()
-  | _ when List.length functions > 256 ->
-    Pp.warn_noloc
-      (Pp.string
-         ("not exporting "
-          ^ Filename.basename filename
-          ^ ": AustenTest's one-byte function selector supports at most 256 functions, \
-             but "
-          ^ string_of_int (List.length functions)
-          ^ " are representable"))
-  | _ ->
-    (match duplicate_name [] functions with
-     | Some name ->
-       Pp.warn_noloc
-         (Pp.string
-            ("not exporting "
-             ^ Filename.basename filename
-             ^ ": more than one function has the exported name "
-             ^ name))
-     | None ->
-       (match json_of_module ~filename sigma prog5 functions with
-        | j ->
-          let oc = open_out path in
-          output_string oc (Yojson.Safe.pretty_to_string j);
-          output_char oc '\n';
-          close_out oc
-        | exception Unrepresentable what ->
-          Pp.warn_noloc
-            (Pp.string
-               ("not exporting "
-                ^ Filename.basename filename
-                ^ ": AustenTest cannot represent "
-                ^ what))))
+    | _ when List.length functions > 256 ->
+      refuse
+        (Filename.basename filename
+         ^ ": AustenTest's one-byte function selector supports at most 256 functions, \
+            but "
+         ^ string_of_int (List.length functions)
+         ^ " are representable")
+    | _ ->
+      (match duplicate_name [] functions with
+       | Some name ->
+         refuse
+           (Filename.basename filename
+            ^ ": more than one function has the exported name "
+            ^ name)
+       | None ->
+         Some
+           { json =
+               json_of_module
+                 ~filename
+                 ~unavailable
+                 sigma
+                 lower
+                 prog5
+                 definitions
+                 functions;
+             functions =
+               List.mapi (fun id (test, _, _) -> (exported_name test, id)) functions
+           })
+  with
+  | Unrepresentable what ->
+    refuse (Filename.basename filename ^ ": AustenTest cannot represent " ^ what)
+
+
+let write ~path (specs : prepared) : unit =
+  Out_channel.with_open_bin path (fun oc ->
+    Yojson.Safe.pretty_to_channel oc specs.json;
+    output_char oc '\n')

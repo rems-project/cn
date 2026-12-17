@@ -1,6 +1,4 @@
 module Private : sig
-  module Bennet = Bennet
-  module BuildScripts = BuildScripts
   module SpecExport = SpecExport
 end
 
@@ -15,33 +13,39 @@ type config = TestGenConfig.t
 
 val default_cfg : config
 
-val set_config : config -> unit
-
 module Options = TestGenConfig.Options
-module Releases = Releases
 
+(** Testing roots: specified, non-[main] function definitions that CN can test,
+    restricted by [skip_and_only]. *)
 val functions_under_test
   :  with_warning:bool ->
+  skip_and_only:string list * string list ->
   Cerb_frontend.GenTypes.genTypeCategory Cerb_frontend.AilSyntax.sigma ->
   unit Mucore.file ->
   _ Typing.pause ->
   Test.t list
 
-val export_specs
-  :  path:string ->
-  filename:string ->
-  Cerb_frontend.GenTypes.genTypeCategory Cerb_frontend.AilSyntax.sigma ->
-  unit Mucore.file ->
-  _ Typing.pause ->
-  unit
+(** The name a testing root is exported under, by which Austen selects it. *)
+val function_name : Test.t -> string
 
-val run
-  :  output_dir:string ->
-  filename:string ->
-  without_ownership_checking:bool ->
-  remove_uninterp:bool ->
-  TestGenConfig.build_tool ->
+(** A complete specification module, prepared independently of root selection:
+    every representable function definition, in source order, whether or not it
+    is a testing root. *)
+type exported_specs
+
+(** Prepare the module once before selecting testing roots. Its function order
+    fixes Austen's zero-based selectors and is unaffected by [--only]/[--skip].
+    [None] when nothing can be exported. *)
+val prepare_specs
+  :  filename:string ->
   Cerb_frontend.GenTypes.genTypeCategory Cerb_frontend.AilSyntax.sigma ->
   unit Mucore.file ->
   _ Typing.pause ->
-  unit
+  exported_specs option
+
+(** Exported names and their original zero-based Austen dispatch IDs, in module
+    order. A selected testing root must occur here before Austen can run it. *)
+val exported_functions : exported_specs -> (string * int) list
+
+(** Write a prepared module without repeating extraction or lowering. *)
+val write_specs : path:string -> exported_specs -> unit

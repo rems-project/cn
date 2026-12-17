@@ -30,11 +30,6 @@
     cn-executable/rmap.o
     cn-executable/utils.o))))
 
-;; Only Fulminate's runtime is built and installed. The property-based testing
-;; runtimes (bennet, cn-testing, cn-replicate, cn-smt) have moved to their own
-;; repository; their sources remain under runtime/libcn for now but are not
-;; built.
-
 (install
  (files
   (libcn_exec.a as runtime/libcn_exec.a))
