@@ -191,7 +191,8 @@ def _blocked(report):
     error = report.get("error")
     require(type(error) is dict, "failed campaign report has no error object")
     signature = (report.get("stage"), error.get("kind"), error.get("blame"))
-    require(signature in SPEC_BLOCKERS, f"infrastructure or unrecognized campaign error: {signature!r}")
+    require(all(type(value) is str for value in signature) and signature in SPEC_BLOCKERS,
+            f"infrastructure or unrecognized campaign error: {signature!r}")
     require(type(error.get("message")) is str and error["message"], "campaign error has no message")
     return {
         "outcome": "blocked", "stage": signature[0], "kind": signature[1],

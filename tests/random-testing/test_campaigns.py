@@ -564,6 +564,20 @@ class CampaignTests(unittest.TestCase):
             self.run_campaigns(self.fake_command(failed))
         self.assertEqual(len(self.commands), 2)
 
+    def test_blocker_signature_of_the_wrong_type_is_infrastructure(self):
+        self.assert_rejects(blocked_report, [
+            ("stage", lambda report: report.update(stage=["generate"])),
+            ("kind", lambda report: report["error"].update(kind=["driver.unrunnable"])),
+            ("blame", lambda report: report["error"].update(blame={"spec": True})),
+        ])
+        def malformed(engine):
+            report = blocked_report(engine)
+            report["error"]["kind"] = ["driver.unrunnable"]
+            return report
+        error = self.failure(self.fake_command(malformed))
+        self.assertEqual([case.label for case in error.cases], ["fixture/bennet"])
+        self.assertIn("rerun:", str(error))
+
     def test_signal_and_unexpected_exit_are_infrastructure(self):
         for status in (-15, 3):
             with self.subTest(status=status):
