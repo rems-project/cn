@@ -14,7 +14,9 @@ import sys
 import tempfile
 import threading
 
-from campaigns import REPO_ROOT, UINT64_MAX, check_campaigns, read_json, require
+from campaigns import (
+    REPO_ROOT, UINT64_MAX, CampaignFailure, check_campaigns, read_json, require,
+)
 
 
 FIXTURES = Path("tests/random-testing/fixtures/austen")
@@ -91,11 +93,19 @@ class CommandFailed(RuntimeError):
         super().__init__(f"{command[0]} exited with status {returncode}; see {log_path}")
 
 
-def run_command(command, log_path, timeout=600):
-    """Stream output to terminal and log; bound execution and clean up children."""
+def run_command(command, log_path, timeout=600, quiet=False):
+    """Stream output to terminal and log; bound execution and clean up children.
+
+    A quiet command writes only to its log, which then starts with its command line.
+    """
     command = list(map(str, command))
-    print("+ " + shlex.join(command), flush=True)
+    command_line = "+ " + shlex.join(command)
+    if not quiet:
+        print(command_line, flush=True)
     with log_path.open("a", encoding="utf-8") as log:
+        if quiet:
+            log.write(command_line + "\n")
+            log.flush()
         with subprocess.Popen(
             command,
             cwd=REPO_ROOT,
@@ -117,7 +127,8 @@ def run_command(command, log_path, timeout=600):
             try:
                 # Stopping the process group closes stdout, ending this loop.
                 for line in process.stdout:
-                    print(line, end="", flush=True)
+                    if not quiet:
+                        print(line, end="", flush=True)
                     log.write(line)
                     log.flush()
                 status = process.wait()
@@ -135,10 +146,10 @@ def run_command(command, log_path, timeout=600):
         raise CommandFailed(command, status, log_path)
 
 
-def run_status(command, log_path, timeout):
+def run_status(command, log_path, timeout, quiet=False):
     """Expose the child status without swallowing timeout or startup failures."""
     try:
-        run_command(command, log_path, timeout)
+        run_command(command, log_path, timeout, quiet)
     except CommandFailed as error:
         return error.returncode
     return 0
@@ -209,17 +220,45 @@ def check_builds(output_root, timeout=600):
         print(f"{engine}: build-only checks passed", flush=True)
 
 
+def on_github():
+    return os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+def print_files(paths):
+    """Print each file under its path, folded in a GitHub Actions log."""
+    for path in paths:
+        print(f"::group::{path}" if on_github() else f"\n--- {path} ---", flush=True)
+        try:
+            print(path.read_text(errors="replace"), flush=True)
+        except OSError as error:
+            print(f"Could not read diagnostic: {error}", flush=True)
+        if on_github():
+            print("::endgroup::", flush=True)
+
+
 def print_diagnostics(output_root):
-    for path in sorted(output_root.rglob("*")):
+    print_files(
+        path for path in sorted(output_root.rglob("*"))
         if path.is_file() and (
             path.suffix == ".log" or path.name in ("build.sh", "prepared-harness.json")
-        ):
-            print(f"\n--- {path} ---", flush=True)
-            try:
-                print(path.read_text(errors="replace"), flush=True)
-            except OSError as error:
-                print(f"Could not read diagnostic: {error}", file=sys.stderr)
-    print(f"\nRetained test output: {output_root}", flush=True)
+        )
+    )
+
+
+def annotate_cases(cases):
+    """Show each failed case on the GitHub run page and pull request."""
+    def escape(value):
+        return str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+    def escape_property(value):
+        return escape(value).replace(":", "%3A").replace(",", "%2C")
+
+    for case in cases:
+        print(
+            f"::error file={escape_property(case.source)},title={escape_property(case.label)}::"
+            + escape(f"{case.detail}\nrerun: {case.rerun}"),
+            flush=True,
+        )
 
 
 def positive_timeout(value):
@@ -302,14 +341,21 @@ def main(argv=None):
         if not (args.unit_only or args.builds_only):
             check_campaigns(output_root, args.timeout, run_status, seed=args.seed)
     except (OSError, RuntimeError) as error:
-        print(f"Random testing failed: {error}", file=sys.stderr, flush=True)
-        if output_root is not None:
+        # The reason comes last, where a reader of a long log starts.
+        if isinstance(error, CampaignFailure):
+            print_files(case.log for case in error.cases)
+            if on_github():
+                annotate_cases(error.cases)
+        elif output_root is not None:
             print_diagnostics(output_root)
+        if output_root is not None:
+            print(f"\nRetained test output: {output_root}", flush=True)
+        print(f"Random testing failed: {error}", file=sys.stderr, flush=True)
         return 1
     except KeyboardInterrupt:
-        print("Random testing interrupted.", file=sys.stderr, flush=True)
         if output_root is not None:
-            print_diagnostics(output_root)
+            print(f"Retained test output: {output_root}", flush=True)
+        print("Random testing interrupted.", file=sys.stderr, flush=True)
         return 130
     if args.output_dir is None:
         shutil.rmtree(output_root)

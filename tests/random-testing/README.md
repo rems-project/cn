@@ -44,8 +44,9 @@ fixture outcome baseline. `--austen-only` runs both.
 The expected outcomes do not change with the seed. The Austen CI job runs
 `--austen-only --seed random` and uploads no artifacts, so a bug that only some
 seeds reach, or a pass that only some seeds produce, fails there. Reproduce
-such a failure locally with the printed seed, then either widen the case's
-window or record the difference in the manifest.
+such a failure with the `rerun:` command printed at the end of the log, then
+widen the case's window, set its generator size, or record the difference in the
+manifest.
 
 The runner's own failure-handling tests require only Python, using real child
 processes for timeout and interruption checks:
@@ -115,11 +116,13 @@ at `provenance.configuration.function_duration_seconds`, while
 `duration_seconds` is null. A conversion failure has a null top-level `duration`
 because no native campaign was staged.
 
-Command output streams to the terminal and is saved in a fresh temporary
-directory. Each external command has a 600-second timeout, configurable with
-`--timeout SECONDS`. Timed-out or interrupted commands have their child processes
-terminated as well, including Austen's separate process group. CN receives an
-interrupt first so it can forward it and reap Austen before forced cleanup.
+Command output is saved in a fresh temporary directory. Builds and OUnit also
+stream to the terminal; each campaign prints one line, marked `ok` or `CHANGED`,
+and keeps its output in `campaign.log`. Each external command has a 600-second
+timeout, configurable with `--timeout SECONDS`. Timed-out or interrupted commands
+have their child processes terminated as well, including Austen's separate
+process group. CN receives an interrupt first so it can forward it and reap
+Austen before forced cleanup.
 
 Successful runs remove their temporary directory by default. Use `--output-dir`
 to keep artifacts from every run, including successful ones:
@@ -129,16 +132,20 @@ python3 tests/random-testing/run.py --output-dir /tmp/cn-test-results
 ```
 
 Each invocation creates a fresh `run-*` subdirectory beneath that path, so old
-artifacts cannot satisfy a new run's checks. On failure or interruption,
-the runner prints logs, generated build scripts, and prepared-harness metadata,
-then reports the retained output directory. Failed commands, missing tools, and
+artifacts cannot satisfy a new run's checks. When campaigns fail, the runner
+prints only their logs. It ends with each one's expected and actual outcome, how
+many inputs it dispatched, and a command that reruns it with the same seed. For
+any other failure it prints the logs, generated build scripts, and
+prepared-harness metadata. The retained output directory is reported in both
+cases and after an interruption. Failed commands, missing tools, and
 failed assertions all make the runner exit unsuccessfully. Keyboard interruption
 returns exit status 130.
 
 CI runs the runner's own regressions before dependency installation, bounds job
 execution, and uploads the unit job's logs and OUnit results for seven days. The
-Austen job uploads nothing; it prints its diagnostics in the log and displays
-the campaign seed and outcome table in the job summary.
+Austen job uploads nothing. Each failed or changed campaign becomes an error
+annotation on the run, its log is folded in the job log, and the job summary
+lists it with its rerun command above the collapsed table of every outcome.
 The workflow also supports manual dispatch; a failed real-Austen setup does not
 prevent the independent unit jobs from finishing.
 

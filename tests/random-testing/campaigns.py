@@ -4,6 +4,8 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
+from typing import NamedTuple
 
 
 TEST_ROOT = Path(__file__).resolve().parent
@@ -24,6 +26,23 @@ CONVERSION_NULL_FIELDS = (
     "engine", "seen", "selected", "dispatched", "crashes", "findings",
     "oracle", "inputs", "rejected", "rejections", "functions",
 )
+
+
+class FailedCase(NamedTuple):
+    """One campaign to investigate: what went wrong, how to rerun it, and its log."""
+    label: str
+    source: Path
+    detail: str
+    rerun: str
+    log: Path
+
+
+class CampaignFailure(RuntimeError):
+    """A failure confined to particular campaigns, listed in its message."""
+    def __init__(self, headline, cases):
+        self.cases = list(cases)
+        super().__init__("\n".join([headline, *(
+            f"\n  {case.label}: {case.detail}\n    rerun: {case.rerun}" for case in self.cases)]))
 
 
 def require(condition, message):
@@ -258,14 +277,41 @@ def classify_report(report, status, *, fn, engine, duration, seed, max_generator
     return {"outcome": "finding" if confirmed else "pass"}
 
 
-def _write_summary(root, rows, seed):
+def _describe(outcome):
+    """Name an outcome; blockers also differ in their stage, error and message."""
+    if outcome["outcome"] != "blocked":
+        return outcome["outcome"]
+    return "blocked at {stage} ({kind}, blames {blame}): {message}".format(**outcome)
+
+
+def _counts(report):
+    if not report["dispatched"]:
+        return "no inputs dispatched"
+    return f"{report['dispatched']} inputs dispatched, {report['findings']['confirmed']} findings"
+
+
+def _write_summary(root, rows, failed, *, seed, total):
+    """Write every row as JSON, and as Markdown led by the cases to look at."""
     (root / "summary.json").write_text(json.dumps(rows, indent=2) + "\n", encoding="utf-8")
-    lines = [f"Campaign seed: {seed}", "",
-             "| Case | Engine | Intent | Expected | Actual | Changed | Rejections |",
-             "|---|---|---|---|---|---|---|"]
+    completed = sum("error" not in row for row in rows)
+    lines = [f"Campaign seed: {seed}", ""]
+    if completed < total:
+        lines += [f"Only {completed} of {total} campaigns completed.", ""]
+    elif not failed:
+        lines += [f"All {total} campaigns match the baseline.", ""]
+    if failed:
+        lines += [f"**{len(failed)} of {total} campaigns failed or changed:**", ""]
+        for case in failed:
+            lines += [f"- {case.label}: {case.detail}".replace("\n", " "),
+                      "  ```sh", f"  {case.rerun}", "  ```"]
+        lines.append("")
+    lines += [f"<details><summary>Outcomes of {len(rows)} campaigns</summary>", "",
+              "| Case | Engine | Intent | Expected | Actual | Changed | Rejections |",
+              "|---|---|---|---|---|---|---|"]
     for row in rows:
         lines.append("| " + " | ".join(str(row[key]).replace("|", "\\|").replace("\n", " ")
                                       for key in ("id", "engine", "intent", "expected", "actual", "changed", "rejections")) + " |")
+    lines += ["", "</details>"]
     (root / "summary.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -281,18 +327,23 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
     seed = manifest["seed"] if seed is None else counter({"seed": seed}, "seed")
     root = output_root / "campaigns"
     root.mkdir()
-    rows = []
+    engines = (engine,) if engine else ENGINES
+    rows, failed = [], []
+    total = len(manifest["cases"]) * len(engines)
+
+    def write_summary():
+        _write_summary(root, rows, failed, seed=seed, total=total)
+
     print(f"Campaign seed: {seed}", flush=True)
-    _write_summary(root, rows, seed)
+    write_summary()
     status = run_command(["dune", "build", "bin/main.exe", "--profile=dev"], root / "build.log", timeout)
     require(status == 0, f"CN campaign build exited with status {status}")
     build_directory = Path(os.environ.get("DUNE_BUILD_DIR", "_build"))
     executable = (REPO_ROOT / build_directory / "default/bin/main.exe").resolve()
-    changes = []
     for case in manifest["cases"]:
         # A case may widen its own window; the manifest value is the default.
         duration = case.get("duration_seconds", manifest["duration_seconds"])
-        for selected_engine in ((engine,) if engine else ENGINES):
+        for selected_engine in engines:
             expected = case["expected"][selected_engine]
             output = root / case["id"] / selected_engine
             output.mkdir(parents=True)
@@ -303,15 +354,26 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
             }
             rows.append(row)
             size = case.get("max_generator_size")
+            label = f"{case['id']}/{selected_engine}"
+            source = (manifest_path.parent / case["source"]).resolve()
+            relative_source = os.path.relpath(source, REPO_ROOT)
+            log = output / "campaign.log"
+            arguments = [
+                "test", selected_engine,
+                "--only=" + case["function"], "--until-timeout=" + str(duration),
+                "--seed=" + str(seed),
+                *([] if size is None else ["--max-generator-size=" + str(size)]),
+            ]
+            rerun = shlex.join(
+                ["dune", "exec", "--profile=dev", "cn", "--", *arguments, relative_source])
+
+            def fail(detail):
+                failed.append(FailedCase(label, Path(relative_source), detail, rerun, log))
+
             try:
-                status = run_command([
-                    str(executable), "test", selected_engine,
-                    "--only=" + case["function"], "--until-timeout=" + str(duration),
-                    "--seed=" + str(seed),
-                    *([] if size is None else ["--max-generator-size=" + str(size)]),
-                    "--print-steps", "--output-dir", str(output),
-                    str((manifest_path.parent / case["source"]).resolve()),
-                ], output / "campaign.log", timeout)
+                status = run_command(
+                    [str(executable), *arguments, "--print-steps", "--output-dir", str(output), str(source)],
+                    log, timeout, quiet=True)
                 if status == 130:
                     raise KeyboardInterrupt
                 require(status in (0, 1, 2), f"unexpected campaign process exit: {status}")
@@ -327,12 +389,25 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                 fingerprint = {key: value for key, value in expected.items() if key != "reason"}
                 row["changed"] = actual != fingerprint
                 if row["changed"]:
-                    changes.append(f"{case['id']}/{selected_engine}: expected {fingerprint!r}, got {actual!r}")
-                print(f"{case['id']}/{selected_engine}: {actual['outcome']} "
-                      f"(expected {expected['outcome']}; {report['dispatched']} dispatched)", flush=True)
-            except (OSError, RuntimeError, KeyboardInterrupt) as error:
-                row["error"] = str(error) or "interrupted"
+                    detail = (f"expected {_describe(expected)}, got {_describe(actual)} "
+                              f"({_counts(report)})")
+                    fail(detail)
+                    print(f"CHANGED  {label}: {detail}", flush=True)
+                else:
+                    print(f"ok       {label}: {actual['outcome']} ({_counts(report)})", flush=True)
+            except KeyboardInterrupt:
+                row["error"] = "interrupted"
+                print(f"{label}: interrupted", flush=True)
                 raise
+            except (OSError, RuntimeError) as error:
+                row["error"] = str(error)
+                fail(str(error))
+                raise CampaignFailure(
+                    f"Campaigns stopped by an error at {label}, "
+                    f"{len(rows)} of {total} (seed {seed}):", failed) from error
             finally:
-                _write_summary(root, rows, seed)
-    require(not changes, f"Campaign outcome baseline changed (seed {seed}):\n" + "\n".join(changes))
+                write_summary()
+    if failed:
+        raise CampaignFailure(
+            f"Campaign outcome baseline changed for {len(failed)} of {total} campaigns "
+            f"(seed {seed}):", failed)

@@ -15,6 +15,7 @@ import unittest
 from unittest import mock
 
 
+import campaigns
 import run as runner
 
 
@@ -64,6 +65,14 @@ class RunnerTests(unittest.TestCase):
         self.assertIn("one argument with spaces; $(exit 1)", log)
         self.assertIn("stderr", log)
         self.assertIn(log, self.stdout.getvalue())
+
+    def test_quiet_command_is_logged_with_its_command_line_but_not_streamed(self):
+        log = self.root / "command.log"
+        runner.run_command([sys.executable, "-c", "print('noise')"], log, 5, quiet=True)
+        self.assertEqual(self.stdout.getvalue(), "")
+        command, output = log.read_text().splitlines()
+        self.assertTrue(command.startswith("+ "), command)
+        self.assertEqual(output, "noise")
 
     def test_invalid_utf8_is_retained_as_diagnostics(self):
         self.run_python("import os; os.write(1, b'bad: \\xff\\n')")
@@ -285,9 +294,50 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("old success", self.stdout.getvalue())
         self.assertEqual(len(list(output.glob("run-*"))), 2)
 
-    def test_interruption_returns_130_and_retains_output(self):
-        with mock.patch.object(runner, "run_command", side_effect=KeyboardInterrupt):
+    def fail_campaign(self, *, github=False):
+        """Run `main` with one failing campaign beside an unrelated passing one."""
+        def check(output_root, timeout, run, seed):
+            failing, passing = output_root / "failing.log", output_root / "passing.log"
+            failing.write_text("failing campaign output\n")
+            passing.write_text("passing campaign output\n")
+            raise campaigns.CampaignFailure("1 of 2 campaigns changed", [campaigns.FailedCase(
+                "case/bennet", Path("tests/fixture, one.c"), "expected finding,\ngot 100% pass",
+                "cn test bennet", failing)])
+
+        output = io.StringIO()
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true" if github else ""}), \
+             mock.patch.object(runner, "check_campaigns", side_effect=check), \
+             contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            self.assertEqual(
+                runner.main(["--campaigns-only", "--output-dir", str(self.root / "artifacts")]), 1)
+        return output.getvalue()
+
+    def test_campaign_failure_prints_only_its_log_and_ends_with_the_reason(self):
+        output = self.fail_campaign()
+        self.assertIn("failing campaign output", output)
+        self.assertNotIn("passing campaign output", output)
+        self.assertLess(output.index("failing campaign output"), output.index("Random testing failed:"))
+        self.assertNotIn("::", output)
+
+    def test_campaign_failure_is_annotated_on_github(self):
+        output = self.fail_campaign(github=True)
+        self.assertIn("::group::", output)
+        self.assertIn("::endgroup::", output)
+        annotation = next(line for line in output.splitlines() if line.startswith("::error "))
+        self.assertEqual(
+            annotation,
+            "::error file=tests/fixture%2C one.c,title=case/bennet::"
+            "expected finding,%0Agot 100%25 pass%0Arerun: cn test bennet")
+
+    def test_interruption_returns_130_and_retains_output_without_dumping_logs(self):
+        def interrupt(command, log_path, timeout):
+            log_path.write_text("partial output\n")
+            raise KeyboardInterrupt
+
+        with mock.patch.object(runner, "run_command", side_effect=interrupt):
             self.assertEqual(runner.main(["--output-dir", str(self.root)]), 130)
+        self.assertNotIn("partial output", self.stdout.getvalue())
+        self.assertIn("Retained test output:", self.stdout.getvalue())
         self.assertEqual(len(list(self.root.glob("run-*"))), 1)
         self.assertIn("interrupted", self.stderr.getvalue())
 
