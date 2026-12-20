@@ -105,7 +105,7 @@ class CampaignTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="cn campaign tests ")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.fixture = self.root / "fixtures/campaigns/fixture.pass.c"
         self.fixture.parent.mkdir(parents=True)
         self.fixture.write_text("int target(void) { return 0; }\n")
