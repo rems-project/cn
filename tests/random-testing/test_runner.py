@@ -62,6 +62,7 @@ class RunnerTests(unittest.TestCase):
             self.root / "command.log",
         )
         log = (self.root / "command.log").read_text()
+        self.assertTrue(log.startswith("+ "), log)
         self.assertIn("one argument with spaces; $(exit 1)", log)
         self.assertIn("stderr", log)
         self.assertIn(log, self.stdout.getvalue())
@@ -109,7 +110,7 @@ class RunnerTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "timed out after 2 seconds"):
             self.run_python(code, timeout=2)
         self.assertLess(time.monotonic() - start, 8)
-        line = (self.root / "command.log").read_text().strip()
+        line = (self.root / "command.log").read_text().splitlines()[-1]
         self.assertTrue(line.startswith("child:"), line)
         pid = int(line.split(":")[1])
         self.wait_until_gone(pid, "descendant survived timeout cleanup")

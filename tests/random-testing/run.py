@@ -96,16 +96,15 @@ class CommandFailed(RuntimeError):
 def run_command(command, log_path, timeout=600, quiet=False):
     """Stream output to terminal and log; bound execution and clean up children.
 
-    A quiet command writes only to its log, which then starts with its command line.
+    Every log starts with the command line; quiet commands omit terminal output.
     """
     command = list(map(str, command))
     command_line = "+ " + shlex.join(command)
     if not quiet:
         print(command_line, flush=True)
     with log_path.open("a", encoding="utf-8") as log:
-        if quiet:
-            log.write(command_line + "\n")
-            log.flush()
+        log.write(command_line + "\n")
+        log.flush()
         with subprocess.Popen(
             command,
             cwd=REPO_ROOT,
