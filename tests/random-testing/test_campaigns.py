@@ -447,6 +447,7 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("fixture/bennet: campaign dispatched zero inputs", str(error))
         self.assertIn("rerun:", str(error))
         self.assertEqual(len(error.cases), 1)
+        self.assertIn("ERROR    fixture/bennet: campaign dispatched zero inputs", self.stdout.getvalue())
 
     def test_infrastructure_failure_keeps_earlier_changes(self):
         self.expect({"outcome": "finding"}, intent="finding")

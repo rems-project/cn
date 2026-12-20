@@ -402,6 +402,7 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
             except (OSError, RuntimeError) as error:
                 row["error"] = str(error)
                 fail(str(error))
+                print(f"ERROR    {label}: {error}", flush=True)
                 raise CampaignFailure(
                     f"Campaigns stopped by an error at {label}, "
                     f"{len(rows)} of {total} (seed {seed}):", failed) from error
