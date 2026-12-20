@@ -592,6 +592,51 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(self.summary()[0]["error"], "interrupted")
         self.assertIn("fixture/bennet: interrupted", self.stdout.getvalue())
 
+    def fail_summary_writes(self, failing):
+        """Make the numbered summary writes fail; the first precedes the build."""
+        write, count = campaigns._write_summary, 0
+        def flaky(*args, **kwargs):
+            nonlocal count
+            count += 1
+            if count in failing:
+                raise OSError(28, "No space left on device")
+            write(*args, **kwargs)
+        self.enterContext(mock.patch.object(campaigns, "_write_summary", side_effect=flaky))
+
+    def test_summary_write_failure_does_not_hide_a_campaign_error(self):
+        self.fail_summary_writes({2})
+        error = self.failure(self.fake_command(
+            lambda engine: {**successful_report(engine), "dispatched": 0}))
+        self.assertIn("fixture/bennet: campaign dispatched zero inputs", str(error))
+        self.assertIn("Could not write the campaign summary: [Errno 28]", self.stdout.getvalue())
+
+    def test_summary_write_failure_does_not_hide_baseline_changes(self):
+        self.expect({"outcome": "finding"}, intent="finding")
+        self.fail_summary_writes({2, 3})
+        error = self.failure(self.fake_command(successful_report))
+        self.assertEqual([case.label for case in error.cases], ["fixture/bennet", "fixture/darcy"])
+
+    def test_summary_write_failure_does_not_hide_an_interruption(self):
+        self.fail_summary_writes({2})
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_campaigns(self.fake_command(status=130))
+
+    def test_unwritten_final_summary_fails_an_otherwise_passing_run(self):
+        self.fail_summary_writes({3})
+        with self.assertRaisesRegex(OSError, "No space left"):
+            self.run_campaigns(self.fake_command(successful_report))
+
+    def test_later_summary_replaces_one_that_could_not_be_written(self):
+        self.fail_summary_writes({2})
+        self.run_campaigns(self.fake_command(successful_report))
+        self.assertEqual([row["actual"] for row in self.summary()], ["pass", "pass"])
+
+    def test_unwritable_summary_stops_the_run_before_the_build(self):
+        self.fail_summary_writes({1})
+        with self.assertRaisesRegex(OSError, "No space left"):
+            self.run_campaigns(self.fake_command(successful_report))
+        self.assertEqual(self.commands, [])
+
     def test_build_failure_aborts_before_campaigns(self):
         def failed(command, log_path, timeout):
             self.commands.append(command)

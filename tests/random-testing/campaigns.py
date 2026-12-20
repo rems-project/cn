@@ -344,8 +344,20 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
     rows, failed = [], []
     total = len(manifest["cases"]) * len(engines)
 
+    summary_error = None
+
     def write_summary():
         _write_summary(root, rows, failed, seed=seed, total=total)
+
+    def update_summary():
+        """Rewrite the summary without replacing a campaign's own exception."""
+        nonlocal summary_error
+        try:
+            write_summary()
+            summary_error = None
+        except OSError as error:
+            summary_error = error
+            print(f"Could not write the campaign summary: {error}", flush=True)
 
     print(f"Campaign seed: {seed}", flush=True)
     write_summary()
@@ -424,8 +436,11 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                 row["error"] = f"{type(error).__name__}: {error}"
                 raise
             finally:
-                write_summary()
+                update_summary()
     if failed:
         raise CampaignFailure(
             f"Campaign outcome baseline changed for {len(failed)} of {total} campaigns "
             f"(seed {seed}):", failed)
+    # Each write covers every campaign so far, so only the last one has to succeed.
+    if summary_error is not None:
+        raise summary_error
