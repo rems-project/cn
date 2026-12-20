@@ -27,7 +27,7 @@ The default run checks:
   message for the selected function. They execute no testing campaigns.
 - Real Bennet and Darcy campaigns for migrated fixtures, compared with the
   reviewed expectations in `campaigns.json`. Each selected function gets one
-  second (ten for the cases that set `duration_seconds`) with seed 0 by default,
+  second (or the case's own `duration_seconds`) with seed 0 by default,
   ownership checking enabled, and a fresh report.
 
 To run just the OUnit suites without real Austen or its build dependencies:
@@ -204,22 +204,29 @@ now pass, and `ini_queue.fail.c:put` and `range.fail.c:range` produce findings.
 Darcy also dispatches inputs for most formerly inconclusive cases, including the
 dynamic quantified array. Three cases remain inconclusive: Darcy on
 `ini_queue.pass.c:get` and `put`, and Bennet on `learn_multiple.special.c:p`.
-The BST cases set `max_generator_size` to 32 in the manifest, which the runner
-passes as `--max-generator-size=32`: at Austen's default of 100, one ownership
-repair on a large tree can use Darcy's whole two-second solver timeout, so
-`bst.pass.c:deleteSmallest` dispatched nothing in one second.
+A case may set `max_generator_size`, which the runner passes as
+`--max-generator-size`; Austen's default is 100. The BST cases need small trees,
+because one ownership repair on a large tree can use Darcy's whole two-second
+solver timeout. The `bst.pass.c` cases use 16: at 32, `deleteKey`, `findParent`
+and `map_insert` dispatched nothing in one second under one seed in twelve.
+`map_insert` also gets ten seconds, having dispatched as few as four inputs in
+one second at 16. `bst.flaky.c:map_insert` uses 12: at 32, Darcy missed its bug
+in ten seconds under two seeds in twelve.
 `range.fail.c:range` sets it to 16. Its bug needs `len >= 10` with every
 `A[i] == i`, and Bennet draws each element from a range that grows with the size,
 so most sizes up to 100 only waste the window: 4 of 24 seeds found nothing in ten
 seconds. At 16 every seed did, averaging 50 findings each.
-A case may set `duration_seconds` to replace the one-second window. Eleven do,
-at ten seconds, because one second left no margin on a slower machine or under
-another seed: Darcy dispatched only one to four inputs for the
+A case may set `duration_seconds` to replace the one-second window. Twelve do,
+at ten seconds or more, because one second left no margin on a slower machine or
+under another seed: Darcy dispatched only one to four inputs for the
 `slf_sized_stack.pass.c` functions, `array_shift.pass.c:f`,
 `avl.pass.c:get_height` and `avl_bounded.pass.c:avl_id`, and the bugs in
 `sorted_list.insert.flaky.c`, `sorted_list_alt.insert.flaky.c`, `bst.flaky.c`
 and `range.fail.c` were reached by at most one input, or by none on other
 seeds. At ten seconds both engines find the `bst.flaky.c` bug.
+The `slf_sized_stack.pass.c` functions get twenty seconds, and `pop` and `top`
+thirty: a generator size does not help there, and about four solver timeouts took
+most of a ten-second window, leaving one to eight inputs.
 `range.fail.c:range` still passes under Darcy: its postcondition fails only
 when `len >= 10`, and Darcy's inputs in ten seconds do not reach that length
 under any seed tried. The manifest records that difference with a reason. Reproductions and
