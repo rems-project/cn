@@ -146,6 +146,8 @@ execution, and uploads the unit job's logs and OUnit results for seven days. The
 Austen job uploads nothing. Each failed or changed campaign becomes an error
 annotation on the run, its log is folded in the job log, and the job summary
 lists it with its rerun command above the collapsed table of every outcome.
+GitHub shows at most ten error annotations per step, so when more campaigns fail,
+the tenth annotation gives the number left out and points to the job summary.
 The workflow also supports manual dispatch; a failed real-Austen setup does not
 prevent the independent unit jobs from finishing.
 

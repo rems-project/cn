@@ -333,6 +333,25 @@ class RunnerTests(unittest.TestCase):
             "::error file=tests/fixture%2C one.c,title=case/bennet::"
             "expected finding,%0Agot 100%25 pass%0Arerun: cn test bennet")
 
+    def annotations(self, count):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            runner.annotate_cases([
+                campaigns.FailedCase(f"case{index}/bennet", Path("fixture.c"), "detail", "rerun", Path("log"))
+                for index in range(count)])
+        return output.getvalue().splitlines()
+
+    def test_annotations_beyond_the_github_limit_are_counted_in_the_last_one(self):
+        at_limit = self.annotations(10)
+        self.assertEqual(len(at_limit), 10)
+        self.assertIn("title=case9/bennet::", at_limit[-1])
+        over_limit = self.annotations(12)
+        self.assertEqual(len(over_limit), 10)
+        self.assertEqual(over_limit[:9], at_limit[:9])
+        self.assertTrue(over_limit[-1].startswith("::error title=3 more campaigns failed or changed::"),
+                        over_limit[-1])
+        self.assertIn("job summary", over_limit[-1])
+
     def test_interruption_returns_130_and_retains_output_without_dumping_logs(self):
         def interrupt(command, log_path, timeout):
             log_path.write_text("partial output\n")

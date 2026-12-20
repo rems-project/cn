@@ -20,6 +20,8 @@ from campaigns import (
 
 
 FIXTURES = Path("tests/random-testing/fixtures/austen")
+# GitHub keeps only the first ten error annotations of a step.
+MAX_ANNOTATIONS = 10
 
 
 def command_process_groups(pid):
@@ -246,19 +248,26 @@ def print_diagnostics(output_root):
 
 
 def annotate_cases(cases):
-    """Show each failed case on the GitHub run page and pull request."""
+    """Show failed cases on the GitHub run page and pull request.
+
+    Past GitHub's limit, the last annotation counts the cases left out.
+    """
     def escape(value):
         return str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
     def escape_property(value):
         return escape(value).replace(":", "%3A").replace(",", "%2C")
 
-    for case in cases:
+    shown = cases if len(cases) <= MAX_ANNOTATIONS else cases[:MAX_ANNOTATIONS - 1]
+    for case in shown:
         print(
             f"::error file={escape_property(case.source.as_posix())},title={escape_property(case.label)}::"
             + escape(f"{case.detail}\nrerun: {case.rerun}"),
             flush=True,
         )
+    if len(shown) < len(cases):
+        print(f"::error title={len(cases) - len(shown)} more campaigns failed or changed::"
+              "The job summary lists all of them with their rerun commands.", flush=True)
 
 
 def positive_timeout(value):
