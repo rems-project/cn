@@ -314,6 +314,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_campaign_failure_prints_only_its_log_and_ends_with_the_reason(self):
         output = self.fail_campaign()
+        self.assertIn("\n--- case/bennet ---\n", output)
         self.assertIn("failing campaign output", output)
         self.assertNotIn("passing campaign output", output)
         self.assertLess(output.index("failing campaign output"), output.index("Random testing failed:"))
@@ -321,7 +322,7 @@ class RunnerTests(unittest.TestCase):
 
     def test_campaign_failure_is_annotated_on_github(self):
         output = self.fail_campaign(github=True)
-        self.assertIn("::group::", output)
+        self.assertIn("::group::case/bennet\n", output)
         self.assertIn("::endgroup::", output)
         annotation = next(line for line in output.splitlines() if line.startswith("::error "))
         self.assertEqual(

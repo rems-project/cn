@@ -224,10 +224,10 @@ def on_github():
     return os.environ.get("GITHUB_ACTIONS") == "true"
 
 
-def print_files(paths):
-    """Print each file under its path, folded in a GitHub Actions log."""
-    for path in paths:
-        print(f"::group::{path}" if on_github() else f"\n--- {path} ---", flush=True)
+def print_files(entries):
+    """Print each file under its title, folded in a GitHub Actions log."""
+    for title, path in entries:
+        print(f"::group::{title}" if on_github() else f"\n--- {title} ---", flush=True)
         try:
             print(path.read_text(errors="replace"), flush=True)
         except OSError as error:
@@ -238,7 +238,8 @@ def print_files(paths):
 
 def print_diagnostics(output_root):
     print_files(
-        path for path in sorted(output_root.rglob("*"))
+        (path.relative_to(output_root), path)
+        for path in sorted(output_root.rglob("*"))
         if path.is_file() and (
             path.suffix == ".log" or path.name in ("build.sh", "prepared-harness.json")
         )
@@ -343,7 +344,7 @@ def main(argv=None):
     except (OSError, RuntimeError) as error:
         # The reason comes last, where a reader of a long log starts.
         if isinstance(error, CampaignFailure):
-            print_files(case.log for case in error.cases)
+            print_files((case.label, case.log) for case in error.cases)
             if on_github():
                 annotate_cases(error.cases)
         elif output_root is not None:
