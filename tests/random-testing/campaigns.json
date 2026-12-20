@@ -1115,6 +1115,7 @@
       "source": "fixtures/campaigns/range.fail.c",
       "function": "range",
       "duration_seconds": 10,
+      "max_generator_size": 16,
       "intent": "finding",
       "expected": {
         "bennet": {
