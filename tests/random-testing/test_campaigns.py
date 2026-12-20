@@ -105,7 +105,7 @@ class CampaignTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="cn campaign tests ")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.fixture = self.root / "fixtures/campaigns/fixture.pass.c"
         self.fixture.parent.mkdir(parents=True)
         self.fixture.write_text("int target(void) { return 0; }\n")
@@ -122,6 +122,7 @@ class CampaignTests(unittest.TestCase):
         self.stdout = io.StringIO()
         self.enterContext(contextlib.redirect_stdout(self.stdout))
         self.commands = []
+        self.quiet = []
 
     def write_manifest(self):
         self.manifest.write_text(json.dumps(self.contents))
@@ -132,8 +133,9 @@ class CampaignTests(unittest.TestCase):
         self.write_manifest()
 
     def fake_command(self, reports=None, *, status=None, contents=None):
-        def run(command, log_path, timeout):
+        def run(command, log_path, timeout, quiet=False):
             self.commands.append(command)
+            self.quiet.append(quiet)
             log_path.write_text("command output\n")
             if command[0] == "dune":
                 return 0
@@ -400,6 +402,134 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual([(row["actual"], row["changed"]) for row in self.summary()],
                                  [(actual, True)] * 2)
 
+    def failure(self, run, **kwargs):
+        with self.assertRaises(campaigns.CampaignFailure) as raised:
+            self.run_campaigns(run, **kwargs)
+        return raised.exception
+
+    def test_failure_names_only_the_changed_case_and_how_to_rerun_it(self):
+        self.contents["cases"][0]["intent"] = "finding"
+        self.contents["cases"][0]["expected"] = {
+            "bennet": {"outcome": "finding"},
+            "darcy": {"outcome": "pass", "reason": "Darcy does not reach the bug."},
+        }
+        self.contents["cases"][0]["max_generator_size"] = 16
+        self.write_manifest()
+        error = self.failure(self.fake_command(
+            self.configured_report({"seed": 7}, seed=7, max_generator_size=16)), seed=7)
+        message = str(error)
+        self.assertIn("1 of 2 campaigns", message)
+        self.assertIn("seed 7", message)
+        self.assertIn("fixture/bennet: expected finding, got pass (3 inputs dispatched, 0 findings)", message)
+        self.assertNotIn("fixture/darcy", message)
+        rerun = next(line for line in message.splitlines() if "rerun:" in line)
+        for argument in ("test bennet", "--only=target", "--until-timeout=1", "--seed=7",
+                         "--max-generator-size=16", "fixture.pass.c"):
+            self.assertIn(argument, rerun)
+        self.assertNotIn("--output-dir", rerun)
+        self.assertEqual([case.log for case in error.cases],
+                         [self.output / "campaigns/fixture/bennet/campaign.log"])
+
+    def test_failure_distinguishes_blockers_with_the_same_outcome(self):
+        def reworded(engine):
+            report = blocked_report(engine)
+            report["error"]["message"] = "a different unsupported type"
+            return report
+        self.expect(BLOCKER)
+        message = str(self.failure(self.fake_command(reworded)))
+        self.assertIn(BLOCKER["message"], message)
+        self.assertIn("a different unsupported type", message)
+
+    def test_infrastructure_failure_names_its_case_and_log(self):
+        def empty(engine):
+            return {**successful_report(engine), "dispatched": 0}
+        error = self.failure(self.fake_command(empty))
+        self.assertIn("fixture/bennet: campaign dispatched zero inputs", str(error))
+        self.assertIn("rerun:", str(error))
+        self.assertEqual(len(error.cases), 1)
+        self.assertIn("ERROR    fixture/bennet: campaign dispatched zero inputs", self.stdout.getvalue())
+
+    def test_infrastructure_failure_keeps_earlier_changes(self):
+        self.expect({"outcome": "finding"}, intent="finding")
+        def second_is_malformed(engine):
+            report = successful_report(engine)
+            if engine == "darcy":
+                report["schema_version"] = 2
+            return report
+        error = self.failure(self.fake_command(second_is_malformed))
+        self.assertEqual([case.label for case in error.cases], ["fixture/bennet", "fixture/darcy"])
+
+    def test_campaigns_are_quiet_but_the_build_is_streamed(self):
+        self.run_campaigns(self.fake_command(successful_report))
+        self.assertEqual(self.quiet, [False, True, True])
+        self.assertEqual(self.stdout.getvalue().splitlines(), [
+            "Campaign seed: 0",
+            "ok       fixture/bennet: pass (3 inputs dispatched, 0 findings)",
+            "ok       fixture/darcy: pass (3 inputs dispatched, 0 findings)",
+        ])
+
+    def test_markdown_summary_puts_changes_before_the_collapsed_table(self):
+        self.expect({"outcome": "finding"}, intent="finding")
+        self.failure(self.fake_command(
+            lambda engine: successful_report(engine, 1 if engine == "darcy" else 0)))
+        changed, table = (self.output / "campaigns/summary.md").read_text().split("<details>")
+        self.assertIn("1 of 2 campaigns", changed)
+        self.assertIn("fixture/bennet: expected finding, got pass", changed)
+        self.assertNotIn("fixture/darcy", changed)
+        self.assertIn("| fixture | darcy |", table)
+        self.assertIn("</details>", table)
+
+    def test_markdown_summary_of_an_unchanged_run_reports_no_changes(self):
+        self.run_campaigns(self.fake_command(successful_report))
+        summary = (self.output / "campaigns/summary.md").read_text()
+        self.assertIn("All 2 campaigns match the baseline", summary)
+
+    def test_markdown_summary_never_reports_a_match_after_an_unexpected_error(self):
+        def classify(report, status, *, engine, **kwargs):
+            if engine == "darcy":
+                raise TypeError("unhashable type")
+            return {"outcome": "pass"}
+        with mock.patch.object(campaigns, "classify_report", side_effect=classify), \
+             self.assertRaisesRegex(TypeError, "unhashable type"):
+            self.run_campaigns(self.fake_command(successful_report))
+        summary = (self.output / "campaigns/summary.md").read_text()
+        self.assertNotIn("match the baseline", summary)
+        self.assertIn("Only 1 of 2 campaigns completed.", summary)
+        self.assertEqual(self.summary()[1]["error"], "TypeError: unhashable type")
+
+    def test_counts_pluralization_and_multiline_failure_indentation(self):
+        self.assertEqual(
+            campaigns._counts({"dispatched": 1, "findings": {"confirmed": 1}}),
+            "1 input dispatched, 1 finding",
+        )
+        self.assertEqual(
+            campaigns._counts({"dispatched": 2, "findings": {"confirmed": 0}}),
+            "2 inputs dispatched, 0 findings",
+        )
+        error = campaigns.CampaignFailure("1 of 1 campaigns failed:", [
+            campaigns.FailedCase("fixture/bennet", Path("fixture.c"),
+                                 "first line\nsecond line", "cn test bennet", Path("campaign.log")),
+        ])
+        self.assertIn("  fixture/bennet: first line\n    second line\n    rerun: cn test bennet", str(error))
+
+    def test_progress_lines_indent_multiline_details(self):
+        def reworded(engine):
+            report = blocked_report(engine)
+            report["error"]["message"] = "first\nsecond"
+            return report
+        self.expect(BLOCKER)
+        self.failure(self.fake_command(reworded))
+        self.assertIn("first\n    second (no inputs dispatched)\n", self.stdout.getvalue())
+
+        def failed(command, log_path, timeout, quiet=False):
+            if command[0] == "dune":
+                return 0
+            raise RuntimeError("first\nsecond")
+        with tempfile.TemporaryDirectory(dir=self.root) as output:
+            self.output = Path(output)
+            self.failure(failed)
+        self.assertIn("ERROR    fixture/bennet: first\n    second\n", self.stdout.getvalue())
+
     def test_missing_report_never_satisfies_blocked_expectation(self):
         self.expect(BLOCKER)
         with self.assertRaisesRegex(RuntimeError, "Cannot read JSON artifact"):
@@ -434,6 +564,20 @@ class CampaignTests(unittest.TestCase):
             self.run_campaigns(self.fake_command(failed))
         self.assertEqual(len(self.commands), 2)
 
+    def test_blocker_signature_of_the_wrong_type_is_infrastructure(self):
+        self.assert_rejects(blocked_report, [
+            ("stage", lambda report: report.update(stage=["generate"])),
+            ("kind", lambda report: report["error"].update(kind=["driver.unrunnable"])),
+            ("blame", lambda report: report["error"].update(blame={"spec": True})),
+        ])
+        def malformed(engine):
+            report = blocked_report(engine)
+            report["error"]["kind"] = ["driver.unrunnable"]
+            return report
+        error = self.failure(self.fake_command(malformed))
+        self.assertEqual([case.label for case in error.cases], ["fixture/bennet"])
+        self.assertIn("rerun:", str(error))
+
     def test_signal_and_unexpected_exit_are_infrastructure(self):
         for status in (-15, 3):
             with self.subTest(status=status):
@@ -446,6 +590,52 @@ class CampaignTests(unittest.TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.run_campaigns(self.fake_command(status=130))
         self.assertEqual(self.summary()[0]["error"], "interrupted")
+        self.assertIn("fixture/bennet: interrupted", self.stdout.getvalue())
+
+    def fail_summary_writes(self, failing):
+        """Make the numbered summary writes fail; the first precedes the build."""
+        write, count = campaigns._write_summary, 0
+        def flaky(*args, **kwargs):
+            nonlocal count
+            count += 1
+            if count in failing:
+                raise OSError(28, "No space left on device")
+            write(*args, **kwargs)
+        self.enterContext(mock.patch.object(campaigns, "_write_summary", side_effect=flaky))
+
+    def test_summary_write_failure_does_not_hide_a_campaign_error(self):
+        self.fail_summary_writes({2})
+        error = self.failure(self.fake_command(
+            lambda engine: {**successful_report(engine), "dispatched": 0}))
+        self.assertIn("fixture/bennet: campaign dispatched zero inputs", str(error))
+        self.assertIn("Could not write the campaign summary: [Errno 28]", self.stdout.getvalue())
+
+    def test_summary_write_failure_does_not_hide_baseline_changes(self):
+        self.expect({"outcome": "finding"}, intent="finding")
+        self.fail_summary_writes({2, 3})
+        error = self.failure(self.fake_command(successful_report))
+        self.assertEqual([case.label for case in error.cases], ["fixture/bennet", "fixture/darcy"])
+
+    def test_summary_write_failure_does_not_hide_an_interruption(self):
+        self.fail_summary_writes({2})
+        with self.assertRaises(KeyboardInterrupt):
+            self.run_campaigns(self.fake_command(status=130))
+
+    def test_unwritten_final_summary_fails_an_otherwise_passing_run(self):
+        self.fail_summary_writes({3})
+        with self.assertRaisesRegex(OSError, "No space left"):
+            self.run_campaigns(self.fake_command(successful_report))
+
+    def test_later_summary_replaces_one_that_could_not_be_written(self):
+        self.fail_summary_writes({2})
+        self.run_campaigns(self.fake_command(successful_report))
+        self.assertEqual([row["actual"] for row in self.summary()], ["pass", "pass"])
+
+    def test_unwritable_summary_stops_the_run_before_the_build(self):
+        self.fail_summary_writes({1})
+        with self.assertRaisesRegex(OSError, "No space left"):
+            self.run_campaigns(self.fake_command(successful_report))
+        self.assertEqual(self.commands, [])
 
     def test_build_failure_aborts_before_campaigns(self):
         def failed(command, log_path, timeout):
