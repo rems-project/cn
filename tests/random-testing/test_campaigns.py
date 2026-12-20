@@ -512,6 +512,24 @@ class CampaignTests(unittest.TestCase):
         ])
         self.assertIn("  fixture/bennet: first line\n    second line\n    rerun: cn test bennet", str(error))
 
+    def test_progress_lines_indent_multiline_details(self):
+        def reworded(engine):
+            report = blocked_report(engine)
+            report["error"]["message"] = "first\nsecond"
+            return report
+        self.expect(BLOCKER)
+        self.failure(self.fake_command(reworded))
+        self.assertIn("first\n    second (no inputs dispatched)\n", self.stdout.getvalue())
+
+        def failed(command, log_path, timeout, quiet=False):
+            if command[0] == "dune":
+                return 0
+            raise RuntimeError("first\nsecond")
+        with tempfile.TemporaryDirectory(dir=self.root) as output:
+            self.output = Path(output)
+            self.failure(failed)
+        self.assertIn("ERROR    fixture/bennet: first\n    second\n", self.stdout.getvalue())
+
     def test_missing_report_never_satisfies_blocked_expectation(self):
         self.expect(BLOCKER)
         with self.assertRaisesRegex(RuntimeError, "Cannot read JSON artifact"):

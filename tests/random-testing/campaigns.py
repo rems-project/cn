@@ -37,14 +37,17 @@ class FailedCase(NamedTuple):
     log: Path
 
 
+def _indented(detail):
+    """Indent continuation lines, keeping a multi-line detail under its case."""
+    return "\n    ".join(detail.splitlines())
+
+
 class CampaignFailure(RuntimeError):
     """A failure confined to particular campaigns, listed in its message."""
     def __init__(self, headline, cases):
         self.cases = list(cases)
-        blocks = []
-        for case in self.cases:
-            detail = "\n    ".join(case.detail.splitlines()) if case.detail else ""
-            blocks.append(f"\n  {case.label}: {detail}\n    rerun: {case.rerun}")
+        blocks = [f"\n  {case.label}: {_indented(case.detail)}\n    rerun: {case.rerun}"
+                  for case in self.cases]
         super().__init__("\n".join([headline, *blocks]))
 
 
@@ -401,7 +404,7 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                     detail = (f"expected {_describe(expected)}, got {_describe(actual)} "
                               f"({_counts(report)})")
                     fail(detail)
-                    print(f"CHANGED  {label}: {detail}", flush=True)
+                    print(f"CHANGED  {label}: {_indented(detail)}", flush=True)
                 else:
                     print(f"ok       {label}: {actual['outcome']} ({_counts(report)})", flush=True)
             except KeyboardInterrupt:
@@ -411,7 +414,7 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
             except (OSError, RuntimeError) as error:
                 row["error"] = str(error)
                 fail(str(error))
-                print(f"ERROR    {label}: {error}", flush=True)
+                print(f"ERROR    {label}: {_indented(str(error))}", flush=True)
                 raise CampaignFailure(
                     f"Campaigns stopped by an error at {label}, "
                     f"{len(rows)} of {total} (seed {seed}):", failed) from error
