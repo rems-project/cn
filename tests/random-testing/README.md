@@ -208,6 +208,10 @@ The BST cases set `max_generator_size` to 32 in the manifest, which the runner
 passes as `--max-generator-size=32`: at Austen's default of 100, one ownership
 repair on a large tree can use Darcy's whole two-second solver timeout, so
 `bst.pass.c:deleteSmallest` dispatched nothing in one second.
+`range.fail.c:range` sets it to 16. Its bug needs `len >= 10` with every
+`A[i] == i`, and Bennet draws each element from a range that grows with the size,
+so most sizes up to 100 only waste the window: 4 of 24 seeds found nothing in ten
+seconds. At 16 every seed did, averaging 50 findings each.
 A case may set `duration_seconds` to replace the one-second window. Eleven do,
 at ten seconds, because one second left no margin on a slower machine or under
 another seed: Darcy dispatched only one to four inputs for the
