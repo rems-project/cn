@@ -289,11 +289,12 @@ class RunnerTests(unittest.TestCase):
             log_path.write_text("current failure\n")
             raise RuntimeError("compiler failed")
 
-        with mock.patch.object(runner, "run_command", side_effect=fail), \
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": ""}), \
+             mock.patch.object(runner, "run_command", side_effect=fail), \
              mock.patch.object(runner, "check_builds") as builds:
             self.assertEqual(runner.main(["--output-dir", str(output)]), 1)
         builds.assert_not_called()
-        self.assertIn("current failure", self.stdout.getvalue())
+        self.assertIn("\n--- ounit.log ---\ncurrent failure\n", self.stdout.getvalue())
         self.assertNotIn("old success", self.stdout.getvalue())
         self.assertEqual(len(list(output.glob("run-*"))), 2)
 
