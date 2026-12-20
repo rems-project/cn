@@ -50,7 +50,8 @@ class RunnerTests(unittest.TestCase):
             try:
                 if state.read_text().split()[2] == "Z":
                     break
-            except FileNotFoundError:
+            except (FileNotFoundError, ProcessLookupError):
+                # Reaped before the open (ENOENT) or between the open and the read (ESRCH).
                 break
             self.assertLess(time.monotonic(), deadline, message)
             time.sleep(0.01)
