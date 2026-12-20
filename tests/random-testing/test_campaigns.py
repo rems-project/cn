@@ -484,6 +484,19 @@ class CampaignTests(unittest.TestCase):
         summary = (self.output / "campaigns/summary.md").read_text()
         self.assertIn("All 2 campaigns match the baseline", summary)
 
+    def test_markdown_summary_never_reports_a_match_after_an_unexpected_error(self):
+        def classify(report, status, *, engine, **kwargs):
+            if engine == "darcy":
+                raise TypeError("unhashable type")
+            return {"outcome": "pass"}
+        with mock.patch.object(campaigns, "classify_report", side_effect=classify), \
+             self.assertRaisesRegex(TypeError, "unhashable type"):
+            self.run_campaigns(self.fake_command(successful_report))
+        summary = (self.output / "campaigns/summary.md").read_text()
+        self.assertNotIn("match the baseline", summary)
+        self.assertIn("Only 1 of 2 campaigns completed.", summary)
+        self.assertEqual(self.summary()[1]["error"], "TypeError: unhashable type")
+
     def test_counts_pluralization_and_multiline_failure_indentation(self):
         self.assertEqual(
             campaigns._counts({"dispatched": 1, "findings": {"confirmed": 1}}),

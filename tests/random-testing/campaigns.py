@@ -415,6 +415,10 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                 raise CampaignFailure(
                     f"Campaigns stopped by an error at {label}, "
                     f"{len(rows)} of {total} (seed {seed}):", failed) from error
+            except Exception as error:
+                # A runner bug keeps its traceback, but the campaign did not complete.
+                row["error"] = f"{type(error).__name__}: {error}"
+                raise
             finally:
                 write_summary()
     if failed:
