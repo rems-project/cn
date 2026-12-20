@@ -117,12 +117,14 @@ at `provenance.configuration.function_duration_seconds`, while
 because no native campaign was staged.
 
 Command output is saved in a fresh temporary directory. Builds and OUnit also
-stream to the terminal; each campaign prints one line, marked `ok` or `CHANGED`,
-and keeps its output in `campaign.log`. Each external command has a 600-second
-timeout, configurable with `--timeout SECONDS`. Timed-out or interrupted commands
-have their child processes terminated as well, including Austen's separate
-process group. CN receives an interrupt first so it can forward it and reap
-Austen before forced cleanup.
+stream to the terminal; each campaign prints one line, marked `ok`, `CHANGED`, or
+`ERROR`, and keeps its output in `campaign.log`. `ERROR` means that the campaign
+gave no usable outcome, for example after a timeout or an invalid report, and it
+stops the remaining campaigns. Each external command has a 600-second timeout,
+configurable with `--timeout SECONDS`. Timed-out or interrupted commands have
+their child processes terminated as well, including Austen's separate process
+group. CN receives an interrupt first so it can forward it and reap Austen before
+forced cleanup.
 
 Successful runs remove their temporary directory by default. Use `--output-dir`
 to keep artifacts from every run, including successful ones:
