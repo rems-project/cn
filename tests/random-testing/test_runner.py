@@ -62,9 +62,10 @@ class RunnerTests(unittest.TestCase):
             self.root / "command.log",
         )
         log = (self.root / "command.log").read_text()
-        self.assertTrue(log.startswith("+ "), log)
-        self.assertIn("one argument with spaces; $(exit 1)", log)
-        self.assertIn("stderr", log)
+        # The command line repeats these strings, so check the output apart from it.
+        command, *output = log.splitlines()
+        self.assertTrue(command.startswith("+ "), command)
+        self.assertCountEqual(output, ["one argument with spaces; $(exit 1)", "stderr"])
         self.assertIn(log, self.stdout.getvalue())
 
     def test_quiet_command_is_logged_with_its_command_line_but_not_streamed(self):
@@ -82,7 +83,8 @@ class RunnerTests(unittest.TestCase):
     def test_nonzero_exit_cannot_be_hidden_by_a_success_message(self):
         with self.assertRaisesRegex(RuntimeError, "exited with status 2"):
             self.run_python("print('done: 0 inputs, 0 crashes'); raise SystemExit(2)")
-        self.assertIn("done:", (self.root / "command.log").read_text())
+        _, *output = (self.root / "command.log").read_text().splitlines()
+        self.assertEqual(output, ["done: 0 inputs, 0 crashes"])
 
     @unittest.skipUnless(os.name == "posix", "POSIX signal status")
     def test_signal_is_a_failure(self):
