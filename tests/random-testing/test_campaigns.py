@@ -484,6 +484,21 @@ class CampaignTests(unittest.TestCase):
         summary = (self.output / "campaigns/summary.md").read_text()
         self.assertIn("All 2 campaigns match the baseline", summary)
 
+    def test_counts_pluralization_and_multiline_failure_indentation(self):
+        self.assertEqual(
+            campaigns._counts({"dispatched": 1, "findings": {"confirmed": 1}}),
+            "1 input dispatched, 1 finding",
+        )
+        self.assertEqual(
+            campaigns._counts({"dispatched": 2, "findings": {"confirmed": 0}}),
+            "2 inputs dispatched, 0 findings",
+        )
+        error = campaigns.CampaignFailure("1 of 1 campaigns failed:", [
+            campaigns.FailedCase("fixture/bennet", Path("fixture.c"),
+                                 "first line\nsecond line", "cn test bennet", Path("campaign.log")),
+        ])
+        self.assertIn("  fixture/bennet: first line\n    second line\n    rerun: cn test bennet", str(error))
+
     def test_missing_report_never_satisfies_blocked_expectation(self):
         self.expect(BLOCKER)
         with self.assertRaisesRegex(RuntimeError, "Cannot read JSON artifact"):

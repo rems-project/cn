@@ -255,7 +255,7 @@ def annotate_cases(cases):
 
     for case in cases:
         print(
-            f"::error file={escape_property(case.source)},title={escape_property(case.label)}::"
+            f"::error file={escape_property(case.source.as_posix())},title={escape_property(case.label)}::"
             + escape(f"{case.detail}\nrerun: {case.rerun}"),
             flush=True,
         )

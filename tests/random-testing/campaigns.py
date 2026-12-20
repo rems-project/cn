@@ -41,8 +41,11 @@ class CampaignFailure(RuntimeError):
     """A failure confined to particular campaigns, listed in its message."""
     def __init__(self, headline, cases):
         self.cases = list(cases)
-        super().__init__("\n".join([headline, *(
-            f"\n  {case.label}: {case.detail}\n    rerun: {case.rerun}" for case in self.cases)]))
+        blocks = []
+        for case in self.cases:
+            detail = "\n    ".join(case.detail.splitlines()) if case.detail else ""
+            blocks.append(f"\n  {case.label}: {detail}\n    rerun: {case.rerun}")
+        super().__init__("\n".join([headline, *blocks]))
 
 
 def require(condition, message):
@@ -284,10 +287,16 @@ def _describe(outcome):
     return "blocked at {stage} ({kind}, blames {blame}): {message}".format(**outcome)
 
 
+def _plural(count, singular):
+    return f"{count} {singular}" if count == 1 else f"{count} {singular}s"
+
+
 def _counts(report):
-    if not report["dispatched"]:
+    dispatched = report["dispatched"]
+    if not dispatched:
         return "no inputs dispatched"
-    return f"{report['dispatched']} inputs dispatched, {report['findings']['confirmed']} findings"
+    confirmed = report["findings"]["confirmed"]
+    return f"{_plural(dispatched, 'input')} dispatched, {_plural(confirmed, 'finding')}"
 
 
 def _write_summary(root, rows, failed, *, seed, total):
