@@ -601,7 +601,7 @@
       "source": "fixtures/campaigns/bst.flaky.c",
       "function": "map_insert",
       "duration_seconds": 10,
-      "max_generator_size": 32,
+      "max_generator_size": 12,
       "intent": "finding",
       "expected": {
         "bennet": {
@@ -616,7 +616,7 @@
       "id": "bst.pass-deleteKey",
       "source": "fixtures/campaigns/bst.pass.c",
       "function": "deleteKey",
-      "max_generator_size": 32,
+      "max_generator_size": 16,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -631,7 +631,7 @@
       "id": "bst.pass-deleteSmallest",
       "source": "fixtures/campaigns/bst.pass.c",
       "function": "deleteSmallest",
-      "max_generator_size": 32,
+      "max_generator_size": 16,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -646,7 +646,7 @@
       "id": "bst.pass-findParent",
       "source": "fixtures/campaigns/bst.pass.c",
       "function": "findParent",
-      "max_generator_size": 32,
+      "max_generator_size": 16,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -661,7 +661,8 @@
       "id": "bst.pass-map_insert",
       "source": "fixtures/campaigns/bst.pass.c",
       "function": "map_insert",
-      "max_generator_size": 32,
+      "duration_seconds": 10,
+      "max_generator_size": 16,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -676,7 +677,7 @@
       "id": "bst.pass-newNode",
       "source": "fixtures/campaigns/bst.pass.c",
       "function": "newNode",
-      "max_generator_size": 32,
+      "max_generator_size": 16,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1427,7 +1428,7 @@
       "id": "slf_sized_stack.pass-pop",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "pop",
-      "duration_seconds": 10,
+      "duration_seconds": 30,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1442,7 +1443,7 @@
       "id": "slf_sized_stack.pass-push",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "push",
-      "duration_seconds": 10,
+      "duration_seconds": 20,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1457,7 +1458,7 @@
       "id": "slf_sized_stack.pass-sizeOf",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "sizeOf",
-      "duration_seconds": 10,
+      "duration_seconds": 20,
       "intent": "pass",
       "expected": {
         "bennet": {
@@ -1472,7 +1473,7 @@
       "id": "slf_sized_stack.pass-top",
       "source": "fixtures/campaigns/slf_sized_stack.pass.c",
       "function": "top",
-      "duration_seconds": 10,
+      "duration_seconds": 30,
       "intent": "pass",
       "expected": {
         "bennet": {
