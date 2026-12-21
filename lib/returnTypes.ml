@@ -27,31 +27,9 @@ and suitably_alpha_rename syms s t =
     (s, t)
 
 
-let alpha_unique ss = function
-  | Computational ((name, bt), oinfo, t) ->
-    let t = LRT.alpha_unique (Sym.Set.add name ss) t in
-    let name, t = LRT.suitably_alpha_rename ss name t in
-    Computational ((name, bt), oinfo, t)
-
-
-let simp simp_it simp_lc simp_re = function
-  | Computational ((s, bt), info, lt) ->
-    let s, lt = LRT.alpha_rename s lt in
-    Computational ((s, bt), info, LRT.simp simp_it simp_lc simp_re lt)
-
-
-let binders = function
-  | Computational ((s, bt), _, t) ->
-    let s, t = LRT.alpha_rename s t in
-    let here = Locations.other __LOC__ in
-    (Id.make here (Sym.pp_string s), bt) :: LRT.binders t
-
-
 let map (f : LRT.t -> LRT.t) = function
   | Computational (param, oinfo, t) -> Computational (param, oinfo, f t)
 
-
-let bound = function Computational ((s, _), _, lrt) -> Sym.Set.add s (LRT.bound lrt)
 
 let pp_aux rt =
   let open Pp in

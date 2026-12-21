@@ -37,19 +37,6 @@ and suitably_alpha_rename i_subst syms s t =
     (s, t)
 
 
-let simp i_subst simp_i simp_it simp_lc simp_re =
-  let rec aux = function
-    | Computational ((s, bt), info, t) ->
-      let s, t = alpha_rename i_subst s t in
-      Computational ((s, bt), info, aux t)
-    | Ghost ((s, bt), info, t) ->
-      let s, t = alpha_rename i_subst s t in
-      Ghost ((s, bt), info, aux t)
-    | L lt -> L (LAT.simp i_subst simp_i simp_it simp_lc simp_re lt)
-  in
-  aux
-
-
 let pp i_pp ft =
   let open Pp in
   let rec aux = function
@@ -100,23 +87,6 @@ let count_ghost at = List.length (get_ghost at)
 
 module LRT = LogicalReturnTypes
 module RT = ReturnTypes
-
-let alpha_unique ss =
-  let rename_if ss = suitably_alpha_rename RT.subst ss in
-  let rec f ss at =
-    match at with
-    | Computational ((name, bt), info, t) ->
-      let name, t = rename_if ss name t in
-      let t = f (Sym.Set.add name ss) t in
-      Computational ((name, bt), info, t)
-    | Ghost ((name, bt), info, t) ->
-      let name, t = rename_if ss name t in
-      let t = f (Sym.Set.add name ss) t in
-      Ghost ((name, bt), info, t)
-    | L t -> L (LAT.alpha_unique ss t)
-  in
-  f ss
-
 
 let of_rt (rt : RT.t) (rest : 'i LAT.t) : 'i t =
   let (RT.Computational ((name, t), info, lrt)) = rt in

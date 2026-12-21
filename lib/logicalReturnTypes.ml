@@ -60,44 +60,6 @@ and suitably_alpha_rename syms s t =
     (s, t)
 
 
-let rec bound = function
-  | Define ((s, _), _, lrt) -> Sym.Set.add s (bound lrt)
-  | Resource ((s, _), _, lrt) -> Sym.Set.add s (bound lrt)
-  | Constraint (_, _, lrt) -> bound lrt
-  | I -> Sym.Set.empty
-
-
-let alpha_unique ss =
-  let rec f ss = function
-    | Resource ((name, (re, bt)), info, t) ->
-      let t = f (Sym.Set.add name ss) t in
-      let name, t = suitably_alpha_rename ss name t in
-      Resource ((name, (re, bt)), info, t)
-    | Define ((name, it), info, t) ->
-      let t = f (Sym.Set.add name ss) t in
-      let name, t = suitably_alpha_rename ss name t in
-      Define ((name, it), info, t)
-    | Constraint (lc, info, t) -> Constraint (lc, info, f ss t)
-    | I -> I
-  in
-  f ss
-
-
-let binders =
-  let here = Locations.other __LOC__ in
-  let rec aux = function
-    | Define ((s, it), _, t) ->
-      let s, t = alpha_rename s t in
-      (Id.make here (Sym.pp_string s), T.get_bt it) :: aux t
-    | Resource ((s, (_, bt)), _, t) ->
-      let s, t = alpha_rename s t in
-      (Id.make here (Sym.pp_string s), bt) :: aux t
-    | Constraint (_, _, t) -> aux t
-    | I -> []
-  in
-  aux
-
-
 let free_vars lrt =
   let rec f = function
     | Define ((nm, it), _, t) -> Sym.Set.union (T.free_vars it) (Sym.Set.remove nm (f t))
@@ -107,24 +69,6 @@ let free_vars lrt =
     | I -> Sym.Set.empty
   in
   f lrt
-
-
-let simp simp_it simp_lc simp_re =
-  let rec aux = function
-    | Define ((s, it), info, t) ->
-      let it = simp_it it in
-      let s, t = alpha_rename s t in
-      Define ((s, it), info, aux t)
-    | Resource ((s, (re, bt)), info, t) ->
-      let re = simp_re re in
-      let s, t = alpha_rename s t in
-      Resource ((s, (re, bt)), info, aux t)
-    | Constraint (lc, info, t) ->
-      let lc = simp_lc lc in
-      Constraint (lc, info, aux t)
-    | I -> I
-  in
-  aux
 
 
 let rec pp_aux lrt =
@@ -171,10 +115,3 @@ let rec dtree = function
       (pp_ctor "Resource", [ Dleaf (Sym.pp s); RT.dtree rt; Dleaf (BT.pp bt); dtree t ])
   | Constraint (lc, _, t) -> Dnode (pp_ctor "Constraint", [ LC.dtree lc; dtree t ])
   | I -> Dleaf !^"I"
-
-
-let rec contains_c = function
-  | Define (_, _, t) -> contains_c t
-  | Resource (_, _, t) -> contains_c t
-  | Constraint (_, _, _) -> true
-  | I -> false
