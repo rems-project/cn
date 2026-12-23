@@ -632,6 +632,27 @@ let unsupported_operator_skips_one_function _ =
   | json -> assert_failure ("expected only plain, got " ^ Yojson.Safe.to_string json)
 
 
+(* A ghost parameter costs the function that declares it, not the module. *)
+let ghost_parameter_skips_one_function _ =
+  with_source
+    ~prefix:"cn-ghost-export"
+    "int sum(int p)\n\
+     /*@ requires cn_ghost integer n; n == p; @*/\n\
+     { return p; }\n\
+     int plain(int x)\n\
+     /*@ requires x == 1; @*/\n\
+     { return x; }\n"
+  @@ fun ~source ~output ->
+  let status, stderr = run_cn_test [ "export"; source; "-o"; output ] in
+  assert_equal ~printer:string_of_process_status ~msg:stderr (Unix.WEXITED 0) status;
+  assert_contains ~needle:"not exporting sum from" stderr;
+  assert_contains ~needle:"cannot represent the ghost parameter n" stderr;
+  assert_equal
+    ~printer:(String.concat ", ")
+    [ "plain" ]
+    (exported_names "functions" (Yojson.Safe.from_file output))
+
+
 (* A definition that needs a flexible array layout costs the definitions
    and functions that depend on it, not the module. *)
 let flexible_layout_skips_only_its_dependents _ =
@@ -870,6 +891,7 @@ let suite =
          >:: empty_export_fails_and_removes_stale_output;
          "skips a function that uses an unsupported operator"
          >:: unsupported_operator_skips_one_function;
+         "skips a function with a ghost parameter" >:: ghost_parameter_skips_one_function;
          "drops only what depends on a flexible array layout"
          >:: flexible_layout_skips_only_its_dependents;
          "refuses an output path that is the source" >:: export_cannot_replace_source;
