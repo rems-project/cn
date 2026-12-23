@@ -505,10 +505,7 @@ let rec json_of_at : 'i. ('i -> json) -> 'i AT.t -> json =
     tuple_variant
       "Computational"
       [ pair (json_of_sym s) (json_of_bt bt); json_of_at json_of_i rest ]
-  | AT.Ghost ((s, bt), _info, rest) ->
-    tuple_variant
-      "Ghost"
-      [ pair (json_of_sym s) (json_of_bt bt); json_of_at json_of_i rest ]
+  | AT.Ghost _ -> assert false (* [Lower.lower_test] refuses ghost parameters. *)
   | AT.L lat -> newtype_variant "L" (json_of_lat json_of_i lat)
 
 

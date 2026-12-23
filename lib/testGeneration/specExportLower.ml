@@ -389,8 +389,7 @@ let rec project_arguments views = function
   | AT.Computational ((symbol, bt), info, rest) ->
     AT.Computational
       ((symbol, bt), info, project_arguments (forget_view symbol views) rest)
-  | AT.Ghost ((symbol, bt), info, rest) ->
-    AT.Ghost ((symbol, bt), info, project_arguments (forget_view symbol views) rest)
+  | AT.Ghost _ -> assert false (* [lower_test] refuses ghost parameters. *)
   | AT.L lat ->
     AT.L (project_lat (fun views (rt, body) -> (project_return views rt, body)) views lat)
 
@@ -411,6 +410,14 @@ let lower_return c ct (RT.Computational ((s, bt), info, body)) =
 
 
 let lower_test c ~params ~ret (test : Test.t) =
+  (* A `cn_ghost` parameter is not a C argument, but AustenTest's
+     `transform_spec` (spec/convert/def.rs) adds every free variable of the
+     precondition to the record it splits into C argument words, so the
+     campaign stops at its first input. Refuse before lowering anything. *)
+  (match AT.get_ghost test.internal with
+   | (s, _) :: _ ->
+     raise (Unrepresentable ("the ghost parameter " ^ Sym.pp_string_no_nums s))
+   | [] -> ());
   let terminal (rt, body) = (lower_return c ret rt, body) in
   let free (rt, _) = RT.free_vars rt in
   let rec args params aliases = function
@@ -431,8 +438,7 @@ let lower_test c ~params ~ret (test : Test.t) =
              ( (raw, raw_bt),
                info,
                args params (aliases @ bindings @ [ Define (s, value) ]) rest )))
-    | AT.Ghost ((s, bt), info, rest) ->
-      AT.Ghost ((s, logical_bt c bt), info, args params aliases rest)
+    | AT.Ghost _ -> assert false
     | AT.L lat ->
       if not (List.is_empty params) then
         raise (Unrepresentable "a C signature with too many argument types");
