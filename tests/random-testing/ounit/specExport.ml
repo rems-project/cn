@@ -830,8 +830,8 @@ let equality_projection_reaches_postconditions _ =
   let body = LAT.Constraint (equality, L.info, LAT.I ()) in
   let result = AT.Computational ((Sym.fresh "return", BT.Integer), L.info, AT.L body) in
   (match L.project_return views result with
-   | AT.Computational (_, _, AT.L (LAT.Constraint (_, _, LAT.Constraint (original, _, LAT.I ()))))
-     ->
+   | AT.Computational
+       (_, _, AT.L (LAT.Constraint (_, _, LAT.Constraint (original, _, LAT.I ())))) ->
      assert_bool
        "postconditions retain their integer equality"
        (LC.equal original equality)
