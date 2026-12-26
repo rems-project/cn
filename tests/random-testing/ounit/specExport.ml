@@ -1,4 +1,5 @@
 open OUnit2
+module AT = Cn.ArgumentTypes
 module Export = Cn.TestGeneration.Private.SpecExport
 module Sym = Cn.Sym
 
@@ -847,18 +848,18 @@ let equality_projection_reaches_postconditions _ =
   let raw = L.sym (Sym.fresh "raw") (BT.Bits (BT.Signed, 32)) in
   let views = L.bind_view Sym.Map.empty x (cast BT.Integer raw) in
   let equality = LC.T (bin T.EQ (L.sym x BT.Integer) (integer 10)) in
-  let body = LRT.Constraint (equality, L.info, LRT.I) in
-  let result = RT.Computational ((Sym.fresh "return", BT.Integer), L.info, body) in
+  let body = LAT.Constraint (equality, L.info, LAT.I ()) in
+  let result = AT.Computational ((Sym.fresh "return", BT.Integer), L.info, AT.L body) in
   (match L.project_return views result with
-   | RT.Computational (_, _, LRT.Constraint (_, _, LRT.Constraint (original, _, LRT.I)))
-     ->
+   | AT.Computational
+       (_, _, AT.L (LAT.Constraint (_, _, LAT.Constraint (original, _, LAT.I ())))) ->
      assert_bool
        "postconditions retain their integer equality"
        (LC.equal original equality)
    | _ -> assert_failure "an entry alias must remain available in the postcondition");
-  let shadowed = RT.Computational ((x, BT.Integer), L.info, body) in
+  let shadowed = AT.Computational ((x, BT.Integer), L.info, AT.L body) in
   match L.project_return views shadowed with
-  | RT.Computational (_, _, LRT.Constraint (_, _, LRT.I)) -> ()
+  | AT.Computational (_, _, AT.L (LAT.Constraint (_, _, LAT.I ()))) -> ()
   | _ -> assert_failure "the return binder must shadow an entry view with the same symbol"
 
 

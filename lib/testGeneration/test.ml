@@ -29,7 +29,7 @@ let of_instrumentation
   in
   let internal =
     let at = inst.internal |> Option.get in
-    match at |> AT.map fst |> WellTyped.function_type "function" inst.fn_loc with
+    match at |> AT.map fst |> WellTyped.function_type "function" with
     | Ok at' -> at' |> AT.map (fun rt -> (rt, snd (AT.get_return at)))
     | Error err ->
       TypeErrors.report_pretty TypeErrors.{ loc = err.loc; msg = WellTyped err.msg };

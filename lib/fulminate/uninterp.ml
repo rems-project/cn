@@ -1,8 +1,6 @@
 module LAT = LogicalArgumentTypes
-module LRT = LogicalReturnTypes
 module LC = LogicalConstraints
 module Req = Request
-module RT = ReturnTypes
 module AT = ArgumentTypes
 open Terms
 module G = Graph.Persistent.Digraph.Concrete (Sym)
@@ -152,34 +150,32 @@ let pred_is_or_has_uninterp u_vars req =
 
 
 (* for now, duplicate *)
-let rec remove_uninterp_lrt u_vars = function
-  | LRT.Define ((name, it), info, lrt) ->
-    if it_has_uninterp !u_vars it then (
-      u_vars := Sym.Set.add name !u_vars;
-      remove_uninterp_lrt u_vars lrt)
-    else
-      LRT.Define ((name, it), info, remove_uninterp_lrt u_vars lrt)
-  | Resource ((name, (ret, bt)), (loc, _str_opt), lrt) ->
-    if pred_is_or_has_uninterp !u_vars ret then (
-      u_vars := Sym.Set.add name !u_vars;
-      remove_uninterp_lrt u_vars lrt)
-    else
-      Resource ((name, (ret, bt)), (loc, _str_opt), remove_uninterp_lrt u_vars lrt)
-  | Constraint (lc, (loc, _str_opt), lrt) ->
-    (match lc with
-     | T it | Forall (_, it) ->
-       let r = remove_uninterp_lrt u_vars lrt in
-       if it_has_uninterp !u_vars it then
-         r
-       else
-         Constraint (lc, (loc, _str_opt), r))
-  | I -> I
+(* let rec remove_uninterp_lrt u_vars = function *)
+(*   | LRT.Define ((name, it), info, lrt) -> *)
+(*     if it_has_uninterp !u_vars it then ( *)
+(*       u_vars := Sym.Set.add name !u_vars; *)
+(*       remove_uninterp_lrt u_vars lrt) *)
+(*     else *)
+(*       LRT.Define ((name, it), info, remove_uninterp_lrt u_vars lrt) *)
+(*   | Resource ((name, (ret, bt)), (loc, _str_opt), lrt) -> *)
+(*     if pred_is_or_has_uninterp !u_vars ret then ( *)
+(*       u_vars := Sym.Set.add name !u_vars; *)
+(*       remove_uninterp_lrt u_vars lrt) *)
+(*     else *)
+(*       Resource ((name, (ret, bt)), (loc, _str_opt), remove_uninterp_lrt u_vars lrt) *)
+(*   | Constraint (lc, (loc, _str_opt), lrt) -> *)
+(*     (match lc with *)
+(*      | T it | Forall (_, it) -> *)
+(*        let r = remove_uninterp_lrt u_vars lrt in *)
+(*        if it_has_uninterp !u_vars it then *)
+(*          r *)
+(*        else *)
+(*          Constraint (lc, (loc, _str_opt), r)) *)
+(*   | I -> I *)
 
-
-let remove_uninterp_rt u_vars = function
-  | RT.Computational ((sym, bt), info, lrt) ->
-    RT.Computational ((sym, bt), info, remove_uninterp_lrt u_vars lrt)
-
+(* let remove_uninterp_rt u_vars = function *)
+(*   | RT.Computational ((sym, bt), info, lrt) -> *)
+(*     RT.Computational ((sym, bt), info, remove_uninterp_lrt u_vars lrt) *)
 
 let rec remove_uninterp_lat u_vars f = function
   | LAT.Define ((name, it), info, lat) ->
@@ -205,6 +201,8 @@ let rec remove_uninterp_lat u_vars f = function
   | I a -> I (f u_vars a)
 
 
+let remove_uninterp_lrt u_vars = remove_uninterp_lat u_vars (fun _uvars () -> ())
+
 let rec remove_uninterp_at u_vars f = function
   | AT.Computational (sym_and_bt, info, at) ->
     AT.Computational (sym_and_bt, info, remove_uninterp_at u_vars f at)
@@ -212,6 +210,8 @@ let rec remove_uninterp_at u_vars f = function
     Ghost (sym_and_bt, info, remove_uninterp_at u_vars f at)
   | L lat -> L (remove_uninterp_lat u_vars f lat)
 
+
+let remove_uninterp_rt u_vars = remove_uninterp_at u_vars (fun _uvars () -> ())
 
 let cn_statement_has_uninterp u_vars = function
   | Cnstatement.Apply (_fsym, args) ->

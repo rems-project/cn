@@ -1,61 +1,26 @@
-open Locations
-module T = Terms.Normal
-module LRT = LogicalReturnTypes
+module AT = ArgumentTypes
 
-type t = Computational of (Sym.t * BaseTypes.t) * info * LRT.t
+type t = unit AT.t
 
-let mComputational (bound, oinfo) t = Computational (bound, oinfo, t)
+let i_pp = fun () -> Pp.(!^"I")
 
-let rec subst (substitution : _ Subst.t) at =
-  match at with
-  | Computational ((name, bt), info, t) ->
-    let name, t = LRT.suitably_alpha_rename substitution.relevant name t in
-    Computational ((name, bt), info, LRT.subst substitution t)
+let pp = AT.pp i_pp
 
+let i_subst _subst () = ()
 
-and alpha_rename_ ~from ~to_ t = (to_, subst (T.make_rename ~from ~to_) t)
+let subst = AT.subst i_subst
 
-and alpha_rename from t =
-  let to_ = Sym.fresh_same from in
-  alpha_rename_ ~from ~to_ t
+let alpha_rename = AT.alpha_rename i_subst
 
+let alpha_rename_ = AT.alpha_rename_ i_subst
 
-and suitably_alpha_rename syms s t =
-  if Sym.Set.mem s syms then
-    alpha_rename s t
-  else
-    (s, t)
+let free_vars = AT.free_vars (fun () -> Sym.Set.empty)
+
+let mComputational (bound, oinfo) t = AT.Computational (bound, oinfo, t)
+
+let get_computational_bt = function
+  | AT.Computational ((_s, bt), _info, _rt) -> bt
+  | _ -> assert false
 
 
-let map (f : LRT.t -> LRT.t) = function
-  | Computational (param, oinfo, t) -> Computational (param, oinfo, f t)
-
-
-let pp_aux rt =
-  let open Pp in
-  match rt with
-  | Computational ((name, bt), _info, t) ->
-    let op = if !unicode then utf8string "\u{03A3}" else !^"EC" in
-    (op ^^^ typ (Sym.pp name) (BaseTypes.pp bt) ^^ dot) :: LRT.pp_aux t
-
-
-let pp rt = Pp.flow (Pp.break 1) (pp_aux rt)
-
-let alpha_equivalent rt rt' =
-  match (rt, rt') with
-  | Computational ((s, bt), _, t), Computational ((s', bt'), _, t') ->
-    let new_s = Sym.fresh_same s in
-    let _, t = LRT.alpha_rename_ ~to_:new_s ~from:s t in
-    let _, t' = LRT.alpha_rename_ ~to_:new_s ~from:s' t' in
-    BaseTypes.equal bt bt' && LRT.alpha_equivalent t t'
-
-
-let free_vars = function
-  | Computational ((x, _), _, lrt) -> Sym.Set.remove x (LRT.free_vars lrt)
-
-
-open Cerb_frontend.Pp_ast
-
-let dtree = function
-  | Computational ((s, _bt), _, lrt) ->
-    Dnode (pp_ctor "Computational", [ Dleaf (Sym.pp s); LRT.dtree lrt ])
+let dtree = AT.dtree (fun () -> Dleaf Pp.(!^"()"))

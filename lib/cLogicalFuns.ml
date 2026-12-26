@@ -727,23 +727,22 @@ let c_fun_to_it id_loc glob_context (id : Sym.t) fsym def (fn : 'bty Mu.fun_map_
     in
     let@ arg_map, (body, labels, rt) = mk_var_map Sym.Map.empty args_and_body def_args in
     let@ () =
-      match rt with
-      | ReturnTypes.Computational ((_, bt), _, _) ->
-        let l_ret_bt = def.Definition.Function.return_bt in
-        if BT.equal bt l_ret_bt then
-          return ()
-        else
-          fail_n
-            { loc = id_loc;
-              msg =
-                Generic
-                  (Pp.item
-                     "cn_function: return-type mismatch"
-                     (Pp.infix_arrow
-                        (Pp.typ (Sym.pp fsym) (BT.pp bt))
-                        (Pp.typ (Sym.pp id) (BT.pp l_ret_bt))))
-                [@alert "-deprecated"]
-            }
+      let bt = ReturnTypes.get_computational_bt rt in
+      let l_ret_bt = def.Definition.Function.return_bt in
+      if BT.equal bt l_ret_bt then
+        return ()
+      else
+        fail_n
+          { loc = id_loc;
+            msg =
+              Generic
+                (Pp.item
+                   "cn_function: return-type mismatch"
+                   (Pp.infix_arrow
+                      (Pp.typ (Sym.pp fsym) (BT.pp bt))
+                      (Pp.typ (Sym.pp id) (BT.pp l_ret_bt))))
+              [@alert "-deprecated"]
+          }
     in
     let ctxt = { glob_context with label_defs = labels } in
     let@ label_context = WellTyped.label_context rt labels in

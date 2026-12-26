@@ -5,7 +5,6 @@ module BT = BaseTypes
 module Def = Definition
 module MT = MakeTerm
 module LAT = LogicalArgumentTypes
-module LRT = LogicalReturnTypes
 module LC = LogicalConstraints
 module Req = Request
 module Mu = Mucore
@@ -1697,9 +1696,9 @@ let rec logical_ret_generic env st = function
     let st = C_vars.add_pointee_values pointee_values st in
     let@ lrt, env, st = logical_ret_generic env st ensures in
     return
-      ( LRT.mResource
+      ( LAT.mResource
           ((name, (pt_ret, SBT.proj oa_bt)), (loc, None))
-          (LRT.mConstraints lcs lrt),
+          (LAT.mConstraints lcs lrt),
         env,
         st )
   | CN_cletExpr (loc, name, expr) :: ensures ->
@@ -1707,12 +1706,12 @@ let rec logical_ret_generic env st = function
     let@ lrt, env, st =
       logical_ret_generic (add_logical name (Terms.get_bt expr) env) st ensures
     in
-    return (LRT.mDefine (name, Terms.Surface.proj expr, (loc, None)) lrt, env, st)
+    return (LAT.mDefine (name, Terms.Surface.proj expr, (loc, None)) lrt, env, st)
   | CN_cconstr (loc, constr) :: ensures ->
     let@ lc = Handle.with_state st (C_vars.cn_assrt env (loc, constr)) in
     let@ lrt, env, st = logical_ret_generic env st ensures in
-    return (LRT.mConstraint (lc, (loc, None)) lrt, env, st)
-  | [] -> return (LRT.I, env, st)
+    return (LAT.mConstraint (lc, (loc, None)) lrt, env, st)
+  | [] -> return (LAT.I (), env, st)
 
 
 let logical_ret env st conds =
@@ -1724,7 +1723,7 @@ let logical_arg env st (requires, ensures) =
   let@ args_lrt, env, st = logical_ret_generic env st requires in
   let st = C_vars.(push_scope st start) in
   let@ ret_lrt, _env, _st = logical_ret_generic env st ensures in
-  return (LAT.of_lrt args_lrt (LAT.I ret_lrt))
+  return (LAT.map (fun () -> ret_lrt) args_lrt)
 
 
 let rec logical_ret_accesses env st (accesses, ensures) =
@@ -1735,9 +1734,9 @@ let rec logical_ret_accesses env st (accesses, ensures) =
     let st = C_vars.add [ (addr_s, Points_to value) ] st in
     let@ lrt = logical_ret_accesses env st (accesses, ensures) in
     return
-      (LRT.mResource
+      (LAT.mResource
          ((name, (pt_ret, SBT.proj oa_bt)), (loc, None))
-         (LRT.mConstraints lcs lrt))
+         (LAT.mConstraints lcs lrt))
   | [] -> logical_ret env st ensures
 
 
@@ -1752,11 +1751,11 @@ let return_type loc (env : env) st (s, ct) (accesses, ensures) =
     if !BT.cnBV then
       lrt
     else
-      LRT.mConstraint
+      LAT.mConstraint
         (LC.T (MT.representable_ (ct, MT.sym_ (s, bt, here)) here), info)
         lrt
   in
-  return (RT.mComputational ((s, bt), (loc, None)) lrt)
+  return (RT.mComputational ((s, bt), (loc, None)) (L lrt))
 
 
 (* copied and adjusted from cn_function *)

@@ -45,10 +45,9 @@ let rec subst i_subst =
   aux
 
 
-and alpha_rename i_subst s t =
-  let s' = Sym.fresh_same s in
-  (s', subst i_subst (T.make_rename ~from:s ~to_:s') t)
+and alpha_rename_ i_subst ~from ~to_ t = (to_, subst i_subst (T.make_rename ~from ~to_) t)
 
+and alpha_rename i_subst s t = alpha_rename_ i_subst ~from:s ~to_:(Sym.fresh_same s) t
 
 and suitably_alpha_rename i_subst syms s t =
   if Sym.Set.mem s syms then
@@ -98,16 +97,15 @@ let rec get_return = function
   | I rt -> rt
 
 
-module LRT = LogicalReturnTypes
-module RT = ReturnTypes
+(* module LRT = LogicalReturnTypes *)
+(* module RT = ReturnTypes *)
 
-let rec of_lrt (lrt : LRT.t) (rest : 'i t) : 'i t =
-  match lrt with
-  | LRT.I -> rest
-  | LRT.Define ((name, it), info, args) -> Define ((name, it), info, of_lrt args rest)
-  | LRT.Resource ((name, t), info, args) -> Resource ((name, t), info, of_lrt args rest)
-  | LRT.Constraint (t, info, args) -> Constraint (t, info, of_lrt args rest)
-
+(* let rec of_lrt (lrt : LRT.t) (rest : 'i t) : 'i t = *)
+(*   match lrt with *)
+(*   | LRT.I -> rest *)
+(*   | LRT.Define ((name, it), info, args) -> Define ((name, it), info, of_lrt args rest) *)
+(*   | LRT.Resource ((name, t), info, args) -> Resource ((name, t), info, of_lrt args rest) *)
+(*   | LRT.Constraint (t, info, args) -> Constraint (t, info, of_lrt args rest) *)
 
 let rec map (f : 'i -> 'j) (at : 'i t) : 'j t =
   match at with
@@ -119,7 +117,7 @@ let rec map (f : 'i -> 'j) (at : 'i t) : 'j t =
 
 type packing_ft = T.t t
 
-type lft = LogicalReturnTypes.t t
+(* type lft = LogicalReturnTypes.t t *)
 
 open Cerb_frontend.Pp_ast
 
