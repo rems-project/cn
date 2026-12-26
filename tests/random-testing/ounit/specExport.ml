@@ -1,4 +1,5 @@
 open OUnit2
+module AT = ArgumentTypes
 module Export = Cn.TestGeneration.Private.SpecExport
 module Sym = Cn.Sym
 
