@@ -1361,38 +1361,6 @@ let pp_logical_constraint = function
       [ pp_pair pp_symbol (pp_basetype pp_unit) (sym, bt); pp_index_term term ]
 
 
-let rec pp_return_type = function
-  | ReturnTypes.Computational (sbt, info, lrt) ->
-    pp_constructor
-      "ReturnTypes.Computational"
-      [ pp_pair pp_symbol (pp_basetype pp_unit) sbt;
-        pp_location_info info;
-        pp_logical_return_type lrt
-      ]
-
-
-and pp_logical_return_type = function
-  | LogicalReturnTypes.Define (st, info, lrt) ->
-    pp_constructor
-      "LogicalReturnTypes.Define"
-      [ pp_pair pp_symbol pp_index_term st;
-        pp_location_info info;
-        pp_logical_return_type lrt
-      ]
-  | LogicalReturnTypes.Resource (x, info, lrt) ->
-    pp_constructor
-      "LogicalReturnTypes.Resource"
-      [ pp_pair pp_symbol (pp_pair pp_request (pp_basetype pp_unit)) x;
-        pp_location_info info;
-        pp_logical_return_type lrt
-      ]
-  | LogicalReturnTypes.Constraint (lc, info, lrt) ->
-    pp_constructor
-      "LogicalReturnTypes.Constraint"
-      [ pp_logical_constraint lc; pp_location_info info; pp_logical_return_type lrt ]
-  | LogicalReturnTypes.I -> pp_constructor0 "LogicalReturnTypes.I"
-
-
 let rec pp_logical_args ppf = function
   | Define (st, info, rest) ->
     pp_constructor1
@@ -1946,16 +1914,6 @@ let pp_label_def pp_type = function
       ]
 
 
-let pp_args_and_body pp_type =
-  pp_arguments
-    (fun (body, (labels : (Symbol.sym, 'a label_def) Pmap.map), (rt : ReturnTypes.t)) ->
-       pp_tuple
-         [ pp_expr pp_type body;
-           pp_pmap "Sym.map_from_list" pp_symbol (pp_label_def pp_type) labels;
-           pp_return_type rt
-         ])
-
-
 let rec pp_logical_argument_types pp_type = function
   | LogicalArgumentTypes.I i -> pp_constructor1 "LogicalArgumentTypes.I" [ pp_type i ]
   | Resource ((sym, (req, bt)), info, at) ->
@@ -1997,6 +1955,25 @@ let rec pp_argument_types pp_type = function
         pp_argument_types pp_type at
       ]
   | L at -> pp_constructor1 "ArgumentTypes.L" [ pp_logical_argument_types pp_type at ]
+
+
+let pp_logical_return_type =
+  pp_logical_argument_types (fun () ->
+    pp_constructor1 "LogicalArgumentTypes.I" [ pp_unit () ])
+
+
+let pp_return_type =
+  pp_argument_types (fun () -> pp_constructor1 "LogicalArgumentTypes.I" [ pp_unit () ])
+
+
+let pp_args_and_body pp_type =
+  pp_arguments
+    (fun (body, (labels : (Symbol.sym, 'a label_def) Pmap.map), (rt : ReturnTypes.t)) ->
+       pp_tuple
+         [ pp_expr pp_type body;
+           pp_pmap "Sym.map_from_list" pp_symbol (pp_label_def pp_type) labels;
+           pp_return_type rt
+         ])
 
 
 let coq_prologue =

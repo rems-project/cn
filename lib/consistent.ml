@@ -12,46 +12,6 @@ let pure, add_l, add_r, add_c, fail, provable, add_a, map_and_fold_resources =
 
 open Effectful.Make (Typing)
 
-let logicalReturnTypes loc lrt =
-  let rec aux =
-    let here = Locations.other __LOC__ in
-    function
-    | LogicalReturnTypes.Define ((s, it), ((loc, _) as info), lrt) ->
-      (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-      let@ () = add_l s (Terms.get_bt it) (loc, lazy (Pp.string "let-var")) in
-      let@ () = add_c (fst info) (LC.T (MT.def_ s it here)) in
-      aux lrt
-    | Resource ((s, (re, re_oa_spec)), (loc, _), lrt) ->
-      (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-      let@ () = add_l s re_oa_spec (loc, lazy (Pp.string "let-var")) in
-      let@ () = add_r loc (re, O (MT.sym_ (s, re_oa_spec, here))) in
-      aux lrt
-    | Constraint (lc, info, lrt) ->
-      (* TODO abort early if one of the constraints is the literal fase,
-         so that users are allowed to write such specs *)
-      let@ () = add_c (fst info) lc in
-      aux lrt
-    | I ->
-      let@ provable = provable loc in
-      let here = Locations.other __LOC__ in
-      (match provable (LC.T (MT.bool_ false here)) with
-       | `True ->
-         fail (fun ctxt_log ->
-           { loc; msg = Inconsistent_assumptions ("return type", ctxt_log) })
-       | `False -> return ())
-  in
-  pure (aux lrt)
-
-
-let returnTypes loc rt =
-  pure
-    (match rt with
-     | ReturnTypes.Computational ((name, bt), info, lrt) ->
-       (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-       let@ () = add_a name bt (fst info, lazy (Sym.pp name)) in
-       logicalReturnTypes loc lrt)
-
-
 let logicalArgumentTypes i_welltyped i_pp kind loc at : unit Typing.t =
   let module LAT = LogicalArgumentTypes in
   let _ = (at : _ LAT.t) in
@@ -88,6 +48,10 @@ let logicalArgumentTypes i_welltyped i_pp kind loc at : unit Typing.t =
   pure (aux at)
 
 
+let logicalReturnTypes =
+  logicalArgumentTypes (fun _loc () -> return ()) (fun () -> !^"I") "return type"
+
+
 let argumentTypes i_welltyped i_pp kind loc at : unit Typing.t =
   let module AT = ArgumentTypes in
   let _ = (at : _ AT.t) in
@@ -107,6 +71,8 @@ let argumentTypes i_welltyped i_pp kind loc at : unit Typing.t =
   in
   pure (aux at)
 
+
+let returnTypes = argumentTypes (fun _loc () -> return ()) (fun () -> !^"I") "return type"
 
 let pure_and_no_initial_resources loc m =
   pure

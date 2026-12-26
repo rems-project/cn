@@ -1299,46 +1299,6 @@ module WLC = struct
          return (LC.Forall ((s, bt), it)))
 end
 
-module WLRT = struct
-  module LRT = LogicalReturnTypes
-
-  let welltyped lrt =
-    let rec aux = function
-      | LRT.Define ((s, it), ((loc, _) as info), lrt) ->
-        (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-        let@ it = WT.infer it in
-        let@ () = add_l s (T.get_bt it) (loc, lazy (Pp.string "let-var")) in
-        let@ lrt = aux lrt in
-        return (LRT.Define ((s, it), info, lrt))
-      | Resource ((s, (re, re_oa_spec)), ((loc, _) as info), lrt) ->
-        (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-        let@ re, re_oa_spec = WRS.welltyped loc (re, re_oa_spec) in
-        let@ () = add_l s re_oa_spec (loc, lazy (Pp.string "let-var")) in
-        let@ lrt = aux lrt in
-        return (LRT.Resource ((s, (re, re_oa_spec)), info, lrt))
-      | Constraint (lc, info, lrt) ->
-        let@ lc = WLC.welltyped (fst info) lc in
-        let@ lrt = aux lrt in
-        return (LRT.Constraint (lc, info, lrt))
-      | I -> return LRT.I
-    in
-    pure (aux lrt)
-end
-
-module WRT = struct
-  let pp = ReturnTypes.pp
-
-  let welltyped rt =
-    pure
-      (match rt with
-       | ReturnTypes.Computational ((name, bt), info, lrt) ->
-         (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
-         let@ bt = WBT.is_bt (fst info) bt in
-         let@ () = add_a name bt (fst info, lazy (Sym.pp name)) in
-         let@ lrt = WLRT.welltyped lrt in
-         return (ReturnTypes.Computational ((name, bt), info, lrt)))
-end
-
 module WFalse = struct
   type _t = False.t
 
@@ -1352,13 +1312,10 @@ end
 module WLAT = struct
   module LAT = LogicalArgumentTypes
 
-  let welltyped i_welltyped i_pp kind loc (at : 'i LAT.t) : 'i LAT.t m =
-    debug
-      12
-      (lazy
-        (item ("checking wf of " ^ kind ^ " at " ^ Loc.to_string loc) (LAT.pp i_pp at)));
+  let welltyped i_welltyped i_pp kind (at : 'i LAT.t) : 'i LAT.t m =
+    debug 12 (lazy (item ("checking wf of " ^ kind) (LAT.pp i_pp at)));
     let rec aux = function
-      | LAT.Define ((s, it), info, at) ->
+      | LAT.Define ((s, it), ((loc, _) as info), at) ->
         (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
         let@ it = WT.infer it in
         let@ () = add_l s (T.get_bt it) (loc, lazy (Pp.string "let-var")) in
@@ -1381,14 +1338,15 @@ module WLAT = struct
     pure (aux at)
 end
 
+module WLRT = struct
+  let welltyped = WLAT.welltyped (fun () -> return ()) (fun () -> !^"I") "return type"
+end
+
 module WAT = struct
   module AT = ArgumentTypes
 
-  let welltyped i_welltyped i_pp kind loc (at : 'i AT.t) : 'i AT.t m =
-    debug
-      12
-      (lazy
-        (item ("checking wf of " ^ kind ^ " at " ^ Loc.to_string loc) (AT.pp i_pp at)));
+  let welltyped i_welltyped i_pp kind (at : 'i AT.t) : 'i AT.t m =
+    debug 12 (lazy (item ("checking wf of " ^ kind) (AT.pp i_pp at)));
     let rec aux = function
       | AT.Computational ((name, bt), info, at) ->
         (* no need to alpha-rename, because context.ml ensures there's no name clashes *)
@@ -1403,14 +1361,25 @@ module WAT = struct
         let@ at = aux at in
         return (AT.Ghost ((name, bt), info, at))
       | AT.L at ->
-        let@ at = WLAT.welltyped i_welltyped i_pp kind loc at in
+        let@ at = WLAT.welltyped i_welltyped i_pp kind at in
         return (AT.L at)
     in
     pure (aux at)
 end
 
+module WRT = struct
+  let welltyped rt =
+    let n = ArgumentTypes.count_computational rt in
+    if n == 1 then
+      WAT.welltyped (fun () -> return ()) (fun () -> !^"I") "return type" rt
+    else if n == 0 then
+      failwith "Missing computational return value"
+    else
+      failwith "Multiple computational return values"
+end
+
 module WFT = struct
-  let welltyped = WAT.welltyped (fun rt -> pure (WRT.welltyped rt)) WRT.pp
+  let welltyped = WAT.welltyped (fun rt -> pure (WRT.welltyped rt)) ReturnTypes.pp
 end
 
 (*
@@ -2795,7 +2764,6 @@ end
 
 module WProc = struct
   module AT = ArgumentTypes
-  module LAT = LogicalArgumentTypes
   module Mu = Mucore
   open Mucore
 
@@ -2808,10 +2776,10 @@ module WProc = struct
          let@ entry =
            match def with
            | Return loc ->
-             return (Typ (AT.of_rt rt (LAT.I False.False)), CF.Annot.LAreturn, loc)
+             return (Typ (AT.map (fun () -> False.False) rt), CF.Annot.LAreturn, loc)
            | Loop (loc, label_args_and_body, annots, _loop_info) ->
              let lt = WLabel.typ label_args_and_body in
-             let@ lt = WAT.welltyped WFalse.welltyped WFalse.pp "loop" loc lt in
+             let@ lt = WAT.welltyped WFalse.welltyped WFalse.pp "loop" lt in
              let kind = Option.get (CF.Annot.get_label_annot annots) in
              return (Typ lt, kind, loc)
            | To_inline (loc, _name, kind, args, body) ->
@@ -2913,7 +2881,6 @@ module WRPD = struct
                          (fun it -> WT.check oarg_loc oarg_bt it)
                          T.pp
                          "clause"
-                         loc
                          packing_ft
                      in
                      return (acc @ [ Def.Clause.{ loc; guard; packing_ft } ])))
@@ -3022,14 +2989,7 @@ module WLemma = struct
   module AT = ArgumentTypes
 
   let welltyped loc _lemma_s lemma_typ =
-    let@ lt =
-      WAT.welltyped
-        (fun lrt -> pure (WLRT.welltyped lrt))
-        LogicalReturnTypes.pp
-        "lemma"
-        loc
-        lemma_typ
-    in
+    let@ lt = WAT.welltyped WLRT.welltyped LogicalReturnTypes.pp "lemma" lemma_typ in
     if AT.count_computational lt != 0 then
       fail { loc; msg = Unexpected_computational_args_in_lemma }
     else
@@ -3254,7 +3214,7 @@ module Lift (M : ErrorReader) : WellTyped_intf.S with type 'a t := 'a M.t = stru
     M.lift (Result.map fst (check_cn_statement ~warn y z context))
 
 
-  let function_type = lift3 function_type
+  let function_type = lift2 function_type
 
   let logical_constraint = lift2 logical_constraint
 

@@ -312,16 +312,16 @@ let q_step_to_itp_ir (step : Sctypes.t) : CI.itp_pure_term =
 (* Unpacking LogicalReturnTypes *)
 let rec lrt_to_itp_ir (gl : Global.t) (t : LRT.t) =
   match t with
-  | LRT.Constraint (lc, _, t) ->
+  | LAT.Constraint (lc, _, t) ->
     let d = lrt_to_itp_ir gl t in
     let c = lc_to_itp_ir gl lc in
     CI.ITP_Star (c, d)
-  | LRT.Define ((sym, it), _, t) ->
+  | LAT.Define ((sym, it), _, t) ->
     let d = lrt_to_itp_ir gl t in
     let l = it_to_itp_ir gl it None in
     CI.ITP_Let_Resource (CI.ITP_sym sym, l, d)
-  | LRT.I -> CI.ITP_Empty_Heap
-  | LRT.Resource ((nm, (req, bt)), _, t) ->
+  | LAT.I () -> CI.ITP_Empty_Heap
+  | LAT.Resource ((nm, (req, bt)), _, t) ->
     (match req with
      | P p ->
        (match p.name with

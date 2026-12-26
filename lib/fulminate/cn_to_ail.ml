@@ -3684,7 +3684,7 @@ let cn_to_ail_predicates ~accept_uninterp env preds cn_preds without_ownership_c
 
 (* TODO: Add destination passing? *)
 let rec cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking = function
-  | LRT.Define ((name, it), (_loc, _), t) ->
+  | LAT.Define ((name, it), (_loc, _), t) ->
     let new_name = generate_sym_with_suffix ~suffix:"_cn" name in
     let new_lrt =
       LogicalReturnTypes.subst (ESE.sym_subst (name, TN.get_bt it, new_name)) t
@@ -3696,7 +3696,7 @@ let rec cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking = fun
       cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking new_lrt
     in
     (b1 @ b2 @ [ binding ], (decl :: s1) @ s2)
-  | LRT.Resource ((name, (re, bt)), (loc, _str_opt), t) ->
+  | LAT.Resource ((name, (re, bt)), (loc, _str_opt), t) ->
     let free_vars_in_rest = LRT.free_vars t in
     let is_used = Sym.Set.mem name free_vars_in_rest in
     let new_name = generate_sym_with_suffix ~suffix:"_cn" name in
@@ -3719,7 +3719,7 @@ let rec cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking = fun
       cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking new_lrt
     in
     (b1 @ b2, upd_s @ s1 @ pop_s @ s2)
-  | LRT.Constraint (lc, (loc, _str_opt), t) ->
+  | LAT.Constraint (lc, (loc, _str_opt), t) ->
     let b1, s, e = cn_to_ail_logical_constraint env ~spec_mode lc in
     let ss =
       match generate_cn_assert e spec_mode with
@@ -3733,19 +3733,17 @@ let rec cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking = fun
     in
     let b2, s2 = cn_to_ail_post_aux env preds ~spec_mode without_ownership_checking t in
     (b1 @ b2, ss @ s2)
-  | LRT.I -> ([], [])
+  | LAT.I () -> ([], [])
 
 
-let cn_to_ail_post
-      env
-      preds
-      without_ownership_checking
-      (ReturnTypes.Computational (_bound, _oinfo, t))
-  =
-  let bs, ss =
-    cn_to_ail_post_aux env preds ~spec_mode:(Some Post) without_ownership_checking t
-  in
-  (bs, List.map mk_stmt ss)
+let cn_to_ail_post env preds without_ownership_checking rt =
+  match rt with
+  | ArgumentTypes.Computational (_bound, _oinfo, L t) ->
+    let bs, ss =
+      cn_to_ail_post_aux env preds ~spec_mode:(Some Post) without_ownership_checking t
+    in
+    (bs, List.map mk_stmt ss)
+  | _ -> failwith "todo: ghost returns"
 
 
 let cn_to_ail_cnstatement
@@ -4722,7 +4720,7 @@ let cn_to_ail_pre_post
   | None -> empty_ail_executable_spec
 
 
-let cn_to_ail_lemma env preds (sym, (loc, lemmat)) =
+let cn_to_ail_lemma env preds (sym, (loc, (lemmat : AT.lemmat))) =
   let ret_type = mk_ctype C.Void in
   let param_syms, param_bts = List.split (AT.get_ghost lemmat) in
   let param_types = List.map (fun bt -> bt_to_ail_ctype bt) param_bts in
@@ -4732,7 +4730,7 @@ let cn_to_ail_lemma env preds (sym, (loc, lemmat)) =
   in
   let transformed_lemmat =
     AT.map
-      (fun post -> (ReturnTypes.mComputational dummy_bound_and_info post, ([], [])))
+      (fun post -> (ReturnTypes.mComputational dummy_bound_and_info (L post), ([], [])))
       lemmat
   in
   let ail_executable_spec : ail_executable_spec =
@@ -4790,8 +4788,7 @@ let has_cn_spec (instrumentation : Extract.instrumentation) =
     let rec has_intermediate_spec_lat = function
       | LAT.Define (_, _, lat) | Resource (_, _, lat) | Constraint (_, _, lat) ->
         has_intermediate_spec_lat lat
-      | I (ReturnTypes.Computational _, (stats, loops)) ->
-        has_stats stats || has_loop_inv loops
+      | I (_, (stats, loops)) -> has_stats stats || has_loop_inv loops
     in
     let rec has_intermediate_spec_at = function
       | AT.Computational (_, _, at) -> has_intermediate_spec_at at

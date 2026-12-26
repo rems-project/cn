@@ -297,14 +297,9 @@ let rec lower_lat : 'i 'j. t -> ('i -> 'j) -> ('i -> Sym.Set.t) -> 'i LAT.t -> '
                  prepend (bindings @ [ Define (s, value) ]) (lower rest) ))))
 
 
-let lat_of_lrt lrt = LAT.of_lrt lrt (LAT.I ())
+let lat_of_lrt (lrt : LRT.t) = (lrt : unit LAT.t)
 
-let rec lrt_of_lat = function
-  | LAT.I () -> LRT.I
-  | Define (bound, info, rest) -> LRT.Define (bound, info, lrt_of_lat rest)
-  | Resource (bound, info, rest) -> LRT.Resource (bound, info, lrt_of_lat rest)
-  | Constraint (lc, info, rest) -> LRT.Constraint (lc, info, lrt_of_lat rest)
-
+let lrt_of_lat (lat : unit LAT.t) = (lat : LRT.t)
 
 (* A scalar cast is injective when its bitvector signedness and width are fixed.
    Retain integer equalities, but expose the equivalent storage equality as an
@@ -380,9 +375,14 @@ let rec project_lat terminal views = function
      | Some projected -> LAT.Constraint (projected, info, rest))
 
 
-let project_return views (RT.Computational ((symbol, bt), info, body)) =
-  let body = project_lat (fun _ () -> ()) (forget_view symbol views) (lat_of_lrt body) in
-  RT.Computational ((symbol, bt), info, lrt_of_lat body)
+let project_return views rt =
+  match rt with
+  | AT.Computational ((symbol, bt), info, AT.L body) ->
+    let body =
+      project_lat (fun _ () -> ()) (forget_view symbol views) (lat_of_lrt body)
+    in
+    AT.Computational ((symbol, bt), info, AT.L (lrt_of_lat body))
+  | _ -> failwith "todo: ghost return"
 
 
 let rec project_arguments views = function
@@ -395,19 +395,24 @@ let rec project_arguments views = function
     AT.L (project_lat (fun views (rt, body) -> (project_return views rt, body)) views lat)
 
 
-let lower_return c ct (RT.Computational ((s, bt), info, body)) =
-  let body = lower_lat c Fun.id (fun () -> Sym.Set.empty) (lat_of_lrt body) in
-  match ct with
-  | Sctypes.Struct _ ->
-    let raw = fresh c "return" in
-    let raw_bt = storage_bt ct in
-    let bindings, value = convert c ct (sym raw raw_bt) in
-    RT.Computational
-      ((raw, raw_bt), info, lrt_of_lat (prepend (bindings @ [ Define (s, value) ]) body))
-  | _ ->
-    (* A scalar return is a value, not an object: Austen takes a _Bool one at
+let lower_return c ct rt =
+  match rt with
+  | AT.Computational ((s, bt), info, AT.L body) ->
+    let body = lower_lat c Fun.id (fun () -> Sym.Set.empty) (lat_of_lrt body) in
+    (match ct with
+     | Sctypes.Struct _ ->
+       let raw = fresh c "return" in
+       let raw_bt = storage_bt ct in
+       let bindings, value = convert c ct (sym raw raw_bt) in
+       AT.Computational
+         ( (raw, raw_bt),
+           info,
+           AT.L (lrt_of_lat (prepend (bindings @ [ Define (s, value) ]) body)) )
+     | _ ->
+       (* A scalar return is a value, not an object: Austen takes a _Bool one at
        its integer type, unlike _Bool storage. *)
-    RT.Computational ((s, logical_bt c bt), info, lrt_of_lat body)
+       AT.Computational ((s, logical_bt c bt), info, AT.L (lrt_of_lat body)))
+  | _ -> failwith "todo: ghost return"
 
 
 let lower_test c ~params ~ret (test : Test.t) =

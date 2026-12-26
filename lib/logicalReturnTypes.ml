@@ -1,117 +1,35 @@
-open Locations
-module BT = BaseTypes
-module RT = Request
-module T = Terms.Normal
-module LC = LogicalConstraints
+module LAT = LogicalArgumentTypes
 
-type t =
-  | Define of (Sym.t * T.t) * info * t
-  | Resource of (Sym.t * (RT.t * BT.t)) * info * t
-  | Constraint of LogicalConstraints.t * info * t
-  | I
+type t = unit LAT.t
 
-let mDefine (name, bound, info) t = Define ((name, bound), info, t)
+let i_subst _subst () = ()
 
-let mResource (bound, info) t = Resource (bound, info, t)
+let subst = LAT.subst i_subst
 
-let mConstraint (bound, info) t = Constraint (bound, info, t)
+let suitably_alpha_rename = LAT.suitably_alpha_rename i_subst
 
-let mDefines = List.fold_right mDefine
+let alpha_rename = LAT.alpha_rename i_subst
 
-let mResources = List.fold_right mResource
+let alpha_rename_ = LAT.alpha_rename_ i_subst
 
-let mConstraints = List.fold_right mConstraint
+let i_pp = fun () -> Pp.(!^"I")
 
-let rec subst (substitution : _ Subst.t) lrt =
-  match lrt with
-  | Define ((name, it), info, t) ->
-    let it = T.subst substitution it in
-    let name, t = suitably_alpha_rename substitution.relevant name t in
-    Define ((name, it), info, subst substitution t)
-  | Resource ((name, (re, bt)), info, t) ->
-    let re = RT.subst substitution re in
-    let name, t = suitably_alpha_rename substitution.relevant name t in
-    let t = subst substitution t in
-    Resource ((name, (re, bt)), info, t)
-  | Constraint (lc, info, t) ->
-    let lc = LogicalConstraints.subst substitution lc in
-    let t = subst substitution t in
-    Constraint (lc, info, t)
-  | I -> I
+let pp_aux = LAT.pp_aux i_pp
 
+let pp = LAT.pp (fun () -> Pp.(!^"I"))
 
-and alpha_rename_ ~from ~to_ t =
-  ( to_,
-    if Sym.equal from to_ then
-      t
-    else
-      subst (T.make_rename ~from ~to_) t )
+let free_vars = LAT.free_vars (fun () -> Sym.Set.empty)
 
+let dtree = LAT.dtree (fun () -> Dleaf Pp.(!^"I"))
 
-and alpha_rename from t =
-  let to_ = Sym.fresh_same from in
-  alpha_rename_ ~from ~to_ t
+let mDefine (name, bound, info) t = LAT.Define ((name, bound), info, t)
 
+let mResource (bound, info) t = LAT.Resource (bound, info, t)
 
-and suitably_alpha_rename syms s t =
-  if Sym.Set.mem s syms then
-    alpha_rename s t
-  else
-    (s, t)
+let mConstraint (bound, info) t = LAT.Constraint (bound, info, t)
 
+let mDefines ds = List.fold_right mDefine ds
 
-let free_vars lrt =
-  let rec f = function
-    | Define ((nm, it), _, t) -> Sym.Set.union (T.free_vars it) (Sym.Set.remove nm (f t))
-    | Resource ((nm, (re, _)), _, t) ->
-      Sym.Set.union (RT.free_vars re) (Sym.Set.remove nm (f t))
-    | Constraint (lc, _, t) -> Sym.Set.union (LogicalConstraints.free_vars lc) (f t)
-    | I -> Sym.Set.empty
-  in
-  f lrt
+let mResources rs = List.fold_right mResource rs
 
-
-let rec pp_aux lrt =
-  let open Pp in
-  match lrt with
-  | Define ((name, it), _info, t) ->
-    group (!^"let" ^^^ Sym.pp name ^^^ equals ^^^ T.pp it ^^ semi) :: pp_aux t
-  | Resource ((name, (re, _bt)), _info, t) ->
-    group (!^"take" ^^^ Sym.pp name ^^^ equals ^^^ RT.pp re ^^ semi) :: pp_aux t
-  | Constraint (lc, _info, t) ->
-    let op = if !unicode then utf8string "\u{2227}" else slash ^^ backslash in
-    group (LogicalConstraints.pp lc ^^^ op) :: pp_aux t
-  | I -> [ !^"I" ]
-
-
-let pp rt = Pp.flow (Pp.break 1) (pp_aux rt)
-
-let rec alpha_equivalent lrt lrt' =
-  match (lrt, lrt') with
-  | Define ((s, it), _, lrt), Define ((s', it'), _, lrt') ->
-    let new_s = if Sym.equal s s' then s else Sym.fresh_same s in
-    let _, lrt = alpha_rename_ ~to_:new_s ~from:s lrt in
-    let _, lrt' = alpha_rename_ ~to_:new_s ~from:s' lrt' in
-    T.equal it it' && alpha_equivalent lrt lrt'
-  | Resource ((s, (re, bt)), _, lrt), Resource ((s', (re', bt')), _, lrt') ->
-    let new_s = if Sym.equal s s' then s else Sym.fresh_same s in
-    let _, lrt = alpha_rename_ ~to_:new_s ~from:s lrt in
-    let _, lrt' = alpha_rename_ ~to_:new_s ~from:s' lrt' in
-    RT.alpha_equivalent re re' && BT.equal bt bt' && alpha_equivalent lrt lrt'
-  | Constraint (lc, _, lrt), Constraint (lc', _, lrt') ->
-    LC.alpha_equivalent lc lc' && alpha_equivalent lrt lrt'
-  | I, I -> true
-  | _ -> false
-
-
-open Cerb_frontend.Pp_ast
-open Pp
-
-let rec dtree = function
-  | Define ((s, it), _, t) ->
-    Dnode (pp_ctor "Define", [ Dleaf (Sym.pp s); T.dtree it; dtree t ])
-  | Resource ((s, (rt, bt)), _, t) ->
-    Dnode
-      (pp_ctor "Resource", [ Dleaf (Sym.pp s); RT.dtree rt; Dleaf (BT.pp bt); dtree t ])
-  | Constraint (lc, _, t) -> Dnode (pp_ctor "Constraint", [ LC.dtree lc; dtree t ])
-  | I -> Dleaf !^"I"
+let mConstraints cs = List.fold_right mConstraint cs

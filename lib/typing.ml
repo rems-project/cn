@@ -465,54 +465,14 @@ let _model_has_prop () =
   return (fun prop m -> is_some_true (Solver.eval (fst m) prop))
 
 
-(* let prove_or_model_with_past_model loc m = *)
-(*   let@ has_prop = model_has_prop () in *)
-(*   let@ p_f = provable_internal loc in *)
-(*   let loc = Locations.other __LOC__ in *)
-(*   let res lc = *)
-(*     match lc with *)
-(*     | LC.T t when has_prop (MT.not_ t loc) m -> `Counterex (lazy m) *)
-(*     | _ -> *)
-(*       (match p_f lc with `True -> `True | `False -> `Counterex (lazy (Solver.model ()))) *)
-(*   in *)
-(*   let res2 lc = match res lc with `Counterex _m -> `False | `True -> `True in *)
-(*   return (res, res2) *)
-
-(* let model_with_internal loc prop = *)
-(*   let@ ms = get_just_models () in *)
-(*   let@ has_prop = model_has_prop () in *)
-(*   match List.find_opt (has_prop prop) ms with *)
-(*   | Some m -> return (Some m) *)
-(*   | None -> *)
-(*     let@ prover = provable_internal loc in *)
-(*     let here = Locations.other __LOC__ in *)
-(*     (match prover (LC.T (MT.not_ prop here)) with *)
-(*      | `True -> return None *)
-(*      | `False -> *)
-(*        let@ m = model () in *)
-(*        let@ () = cond_check_model loc m prop in *)
-(*        return (Some m)) *)
-
 (* functions for binding return types and associated auxiliary functions *)
-
-(* let make_return_record loc (record_name : string) record_members = *)
-(*   let record_s = Sym.fresh_make_uniq record_name in *)
-(*   let record_bt = BT.Record record_members in *)
-(*   let@ () = add_l record_s record_bt (loc, lazy (Sym.pp record_s)) in *)
-(*   let record_it = MT.sym_ (record_s, record_bt, loc) in *)
-(*   let member_its = *)
-(*     List.map *)
-(*       (fun (s, member_bt) -> MT.recordMember_ ~member_bt (record_it, s) loc) *)
-(*       record_members *)
-(*   in *)
-(*   return (record_it, member_its) *)
 
 (* This essentially pattern-matches a logical return type against a record pattern.
    `record_it` is the index term for the record, `members` the pattern for its members. *)
 let bind_logical_return_internal loc prefix =
   let rec aux lrt =
     match lrt with
-    | LogicalReturnTypes.Define ((s, it), _, lrt) ->
+    | LogicalArgumentTypes.Define ((s, it), _, lrt) ->
       aux (LogicalReturnTypes.subst (Terms.Normal.make_subst [ (s, it) ]) lrt)
     | Resource ((s, (re, bt)), _, lrt) ->
       let s' = Sym.fresh_make_uniq_kind ~prefix (Sym.pp_string s) in
@@ -522,7 +482,7 @@ let bind_logical_return_internal loc prefix =
     | Constraint (lc, _, lrt) ->
       let@ () = add_c_internal lc in
       aux lrt
-    | I -> return ()
+    | I () -> return ()
   in
   fun lrt -> aux lrt
 

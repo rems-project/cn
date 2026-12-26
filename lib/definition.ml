@@ -112,15 +112,14 @@ module Clause = struct
 
 
   let lrt (pred_oarg : T.t) clause_packing_ft =
-    let module LRT = LogicalReturnTypes in
     let rec aux = function
-      | LAT.Define (bound, info, lat) -> LRT.Define (bound, info, aux lat)
-      | LAT.Resource (bound, info, lat) -> LRT.Resource (bound, info, aux lat)
-      | LAT.Constraint (lc, info, lat) -> LRT.Constraint (lc, info, aux lat)
+      | LAT.Define (bound, info, lat) -> LAT.Define (bound, info, aux lat)
+      | LAT.Resource (bound, info, lat) -> LAT.Resource (bound, info, aux lat)
+      | LAT.Constraint (lc, info, lat) -> LAT.Constraint (lc, info, aux lat)
       | I output ->
         let loc = Locations.other __LOC__ in
         let lc = LogicalConstraints.T (MT.eq_ (pred_oarg, output) loc) in
-        LRT.Constraint (lc, (loc, None), LRT.I)
+        LAT.Constraint (lc, (loc, None), LAT.I ())
     in
     aux clause_packing_ft
 

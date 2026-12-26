@@ -25,10 +25,9 @@ let rec subst i_subst (substitution : _ Subst.t) at =
   | L t -> L (LAT.subst i_subst substitution t)
 
 
-and alpha_rename i_subst s t =
-  let s' = Sym.fresh_same s in
-  (s', subst i_subst (T.make_rename ~from:s ~to_:s') t)
+and alpha_rename_ i_subst ~from ~to_ t = (to_, subst i_subst (T.make_rename ~from ~to_) t)
 
+and alpha_rename i_subst s t = alpha_rename_ i_subst ~from:s ~to_:(Sym.fresh_same s) t
 
 and suitably_alpha_rename i_subst syms s t =
   if Sym.Set.mem s syms then
@@ -85,14 +84,6 @@ let count_computational at = List.length (get_computational at)
 
 let count_ghost at = List.length (get_ghost at)
 
-module LRT = LogicalReturnTypes
-module RT = ReturnTypes
-
-let of_rt (rt : RT.t) (rest : 'i LAT.t) : 'i t =
-  let (RT.Computational ((name, t), info, lrt)) = rt in
-  Computational ((name, t), info, L (LAT.of_lrt lrt rest))
-
-
 let rec map (f : 'i -> 'j) (at : 'i t) : 'j t =
   match at with
   | Computational (bound, info, at) -> Computational (bound, info, map f at)
@@ -102,11 +93,11 @@ let rec map (f : 'i -> 'j) (at : 'i t) : 'j t =
 
 type ift = T.t t
 
-type ft = ReturnTypes.t t
+type ft = unit t t
 
 type lt = False.t t
 
-type lemmat = LogicalReturnTypes.t t
+type lemmat = unit LAT.t t
 
 open Cerb_frontend.Pp_ast
 

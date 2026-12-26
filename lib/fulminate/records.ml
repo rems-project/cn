@@ -1,7 +1,6 @@
 module CF = Cerb_frontend
 module BT = BaseTypes
 module T = Terms.Normal
-module LRT = LogicalReturnTypes
 module LAT = LogicalArgumentTypes
 module AT = ArgumentTypes
 
@@ -86,19 +85,6 @@ let add_records_to_map_from_cnprogs (_, cn_progs) =
 
 
 let add_records_to_map_from_instrumentation (i : Extract.instrumentation) =
-  let rec aux_lrt = function
-    | LRT.Define ((_, it), _, t) ->
-      add_records_to_map_from_it it;
-      aux_lrt t
-    | Resource ((_, (re, _)), _, t) ->
-      add_records_to_map_from_resource re;
-      aux_lrt t
-    | Constraint (lc, _, t) ->
-      add_records_to_map_from_lc lc;
-      aux_lrt t
-    | I -> ()
-  in
-  let aux_rt = function ReturnTypes.Computational (_, _, t) -> aux_lrt t in
   let rec aux_lat = function
     | LAT.Define ((_, it), _, lat) ->
       add_records_to_map_from_it it;
@@ -121,7 +107,7 @@ let add_records_to_map_from_instrumentation (i : Extract.instrumentation) =
   | None -> ()
   | Some instr ->
     let rt, (stmts, loops) = aux_at instr in
-    aux_rt rt;
+    aux_at rt;
     List.iter add_records_to_map_from_cnprogs stmts;
     List.iter (fun (loop : Extract.loop) -> aux_at loop.invariant) loops
 

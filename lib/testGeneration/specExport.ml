@@ -519,15 +519,15 @@ let rec json_of_at : 'i. ('i -> json) -> 'i AT.t -> json =
    to read it. *)
 let rec json_of_lrt (lrt : LRT.t) : json =
   match lrt with
-  | LRT.Define ((s, it), _info, rest) ->
+  | LAT.Define ((s, it), _info, rest) ->
     tuple_variant "Define" [ pair (json_of_sym s) (json_of_it it); json_of_lrt rest ]
-  | LRT.Resource ((s, (req, bt)), _info, rest) ->
+  | LAT.Resource ((s, (req, bt)), _info, rest) ->
     tuple_variant
       "Resource"
       [ pair (json_of_sym s) (pair (json_of_req req) (json_of_bt bt)); json_of_lrt rest ]
-  | LRT.Constraint (lc, _info, rest) ->
+  | LAT.Constraint (lc, _info, rest) ->
     tuple_variant "Constraint" [ json_of_lc lc; json_of_lrt rest ]
-  | LRT.I -> newtype_variant "I" `Null
+  | LAT.I () -> newtype_variant "I" `Null
 
 
 (* The postcondition: the binder standing for the returned value, which the
@@ -536,8 +536,10 @@ let rec json_of_lrt (lrt : LRT.t) : json =
    the ownership the function hands back, and dropping it would make a
    specification look like it returns none. *)
 let json_of_rt (rt : RT.t) : json =
-  let (RT.Computational ((s, bt), _info, lrt)) = rt in
-  obj [ ("var", pair (json_of_sym s) (json_of_bt bt)); ("body", json_of_lrt lrt) ]
+  match rt with
+  | AT.Computational ((s, bt), _info, AT.L lrt) ->
+    obj [ ("var", pair (json_of_sym s) (json_of_bt bt)); ("body", json_of_lrt lrt) ]
+  | _ -> failwith "todo: ghost return"
 
 
 (* ---------------------------------------------------------- declarations *)

@@ -1375,8 +1375,7 @@ end = struct
      inference as the spine judgment. So implement the subtyping
      judgment 'arg <: LRT' by type checking 'f()' for 'f: LRT -> False'. *)
   let subtype (loc : Locations.t) (rtyp : LRT.t) k =
-    let lft = LAT.of_lrt rtyp (LAT.I False.False) in
-    spine_l False.subst False.pp loc Subtyping lft (fun False.False -> k ())
+    spine_l LRT.i_subst LRT.i_pp loc Subtyping rtyp k
 end
 
 (*** impure expression inference **********************************************)
@@ -2069,14 +2068,16 @@ let rec check_expr
           pes
           (Some (ghost_loc, its))
           ft
-          (fun (Computational ((s, bt), _, lrt)) ->
-             let@ () = WellTyped.ensure_base_type loc ~expect bt in
-             let prefix = call_prefix (FunctionCall fsym) in
-             let s' = Sym.fresh_make_uniq_kind ~prefix "return" in
-             let@ () = add_l s' bt (loc, lazy (Sym.pp s')) in
-             let su = T.make_rename ~from:s ~to_:s' in
-             let@ () = bind_logical_return loc prefix (LRT.subst su lrt) in
-             k (MT.sym_ (s', bt, here))))
+          (function
+            | Computational ((s, bt), _, L lrt) ->
+              let@ () = WellTyped.ensure_base_type loc ~expect bt in
+              let prefix = call_prefix (FunctionCall fsym) in
+              let s' = Sym.fresh_make_uniq_kind ~prefix "return" in
+              let@ () = add_l s' bt (loc, lazy (Sym.pp s')) in
+              let su = T.make_rename ~from:s ~to_:s' in
+              let@ () = bind_logical_return loc prefix (LRT.subst su lrt) in
+              k (MT.sym_ (s', bt, here))
+            | _ -> failwith "todo: ghost return"))
   | Eif (c_pe, e1, e2) ->
     let@ () = WellTyped.ensure_base_type (Mu.loc_of_expr e1) ~expect (Mu.bt_of_expr e1) in
     let@ () = WellTyped.ensure_base_type (Mu.loc_of_expr e2) ~expect (Mu.bt_of_expr e2) in
@@ -2430,17 +2431,19 @@ let rec check_expr
 let check_expr_top loc (labels : 'TY Mu.expr Mu.label_context) rt e =
   let@ () = WellTyped.ensure_base_type loc ~expect:Unit (Mu.bt_of_expr e) in
   check_expr labels Sym.Set.empty e (fun lvt ->
-    let (RT.Computational ((return_s, return_bt), _info, lrt)) = rt in
-    match return_bt with
-    | Unit ->
-      let lrt = LRT.subst (T.make_subst [ (return_s, lvt) ]) lrt in
-      let@ original_resources = all_resources loc in
-      Spine.subtype loc lrt (fun () ->
-        let@ () = all_empty loc original_resources in
-        return ())
-    | _ ->
-      let msg = "Non-void-return function does not call 'return'." in
-      fail (fun _ -> { loc; msg = Generic !^msg [@alert "-deprecated"] }))
+    match rt with
+    | AT.Computational ((return_s, return_bt), _info, AT.L lrt) ->
+      (match return_bt with
+       | Unit ->
+         let lrt = LRT.subst (T.make_subst [ (return_s, lvt) ]) lrt in
+         let@ original_resources = all_resources loc in
+         Spine.subtype loc lrt (fun () ->
+           let@ () = all_empty loc original_resources in
+           return ())
+       | _ ->
+         let msg = "Non-void-return function does not call 'return'." in
+         fail (fun _ -> { loc; msg = Generic !^msg [@alert "-deprecated"] }))
+    | _ -> failwith "todo: ghost return")
 
 
 (* let check_pexpr_rt loc pexpr (RT.Computational ((return_s, return_bt), info, lrt)) = *)
@@ -2477,16 +2480,6 @@ let bind_arguments (_loc : Locations.t) (full_args : _ Mu.arguments) =
   aux_a full_args
 
 
-let post_state_of_rt loc rt =
-  let open False in
-  let rt_as_at = AT.of_rt rt (LAT.I False) in
-  let rt_as_args = Core_to_mucore.arguments_of_at (fun False -> False) rt_as_at in
-  pure
-    (let@ False, final_resources = bind_arguments loc rt_as_args in
-     let@ () = add_rs loc final_resources in
-     get_typing_context ())
-
-
 (* check_procedure: type check an (impure) procedure *)
 let check_procedure
       (loc : Locations.t)
@@ -2500,16 +2493,13 @@ let check_procedure
      let@ (body, label_defs, rt), initial_resources = bind_arguments loc args_and_body in
      let@ label_context = WellTyped.label_context rt label_defs in
      let label_defs = Pmap.bindings_list label_defs in
-     let@ (), _mete_pre_state =
+     let@ () =
        debug 2 (lazy (headline ("checking function body " ^ Sym.pp_string fsym)));
        pure
          (let@ () = add_rs loc initial_resources in
-          let@ pre_state = get_typing_context () in
           let@ () = modify_where (Where.set_section Body) in
-          let@ () = check_expr_top loc label_context rt body in
-          return ((), pre_state))
+          check_expr_top loc label_context rt body)
      in
-     let@ _mete_post_state = post_state_of_rt loc rt in
      let@ () =
        ListM.iterM
          (fun (lsym, def) ->
@@ -2769,7 +2759,7 @@ let wf_check_and_record_functions funs call_sigs =
            match oft with
            | None -> return None
            | Some ft ->
-             let@ ft = WellTyped.function_type "function" loc ft in
+             let@ ft = WellTyped.function_type "function" ft in
              return (Some ft)
          in
          let@ () = Global.add_fun_decl fsym (loc, oft, Pmap.find fsym call_sigs) in
@@ -2937,7 +2927,7 @@ let ctz_proxy_ft =
     in
     RT.mComputational
       ((ret_sym, ret_bt), info)
-      (LRT.mConstraints [ (eq_ctz, info); (range, info) ] LRT.I)
+      (AT.L (LRT.mConstraints [ (eq_ctz, info); (range, info) ] (LAT.I ())))
   in
   let ft =
     let neq_0 = LC.T (MT.ne_ (n, MT.int_lit_ 0 n_bt here) here) in
@@ -2978,7 +2968,7 @@ let ffs_proxy_ft sz =
        possible values, for non-bv mode, if that's convenient. *)
     RT.mComputational
       ((ret_sym, ret_bt), info)
-      (LRT.mConstraints [ (eq_ffs, info); (range, info) ] LRT.I)
+      (AT.L (LRT.mConstraints [ (eq_ffs, info); (range, info) ] (LAT.I ())))
   in
   let ft =
     let in_range = LC.T (good_ (arg_ct, n) here) in
@@ -3007,6 +2997,25 @@ let memcpy_proxy_ft =
   let ret_sym, ret = MT.fresh_named (BT.Loc ()) "return" here in
   let destOut_sym, destOut = MT.fresh_named map_bt "destOut" here in
   let srcOut_sym, srcOut = MT.fresh_named map_bt "srcOut" here in
+  let rt =
+    RT.mComputational
+      ((ret_sym, BT.Loc ()), info)
+      (AT.L
+         (LRT.mResources
+            [ ((destOut_sym, (destRes "j_d" Init, map_bt)), info);
+              ((srcOut_sym, (srcRes "j_s", map_bt)), info)
+            ]
+            (LAT.Constraint
+               ( LC.T
+                   (and_
+                      [ eq_ (ret, dest) here;
+                        eq_ (srcIn, srcOut) here;
+                        eq_ (srcIn, destOut) here
+                      ]
+                      here),
+                 info,
+                 I () ))))
+  in
   AT.mComputationals
     [ (dest_sym, Loc (), info); (src_sym, Loc (), info); (n_sym, Memory.size_bt, info) ]
     (AT.L
@@ -3014,29 +3023,13 @@ let memcpy_proxy_ft =
           [ ((destIn_sym, (destRes "i_d" Uninit, map_bt)), info);
             ((srcIn_sym, (srcRes "i_s", map_bt)), info)
           ]
-          (LAT.I
-             (RT.mComputational
-                ((ret_sym, BT.Loc ()), info)
-                (LRT.mResources
-                   [ ((destOut_sym, (destRes "j_d" Init, map_bt)), info);
-                     ((srcOut_sym, (srcRes "j_s", map_bt)), info)
-                   ]
-                   (LRT.Constraint
-                      ( LC.T
-                          (and_
-                             [ eq_ (ret, dest) here;
-                               eq_ (srcIn, srcOut) here;
-                               eq_ (srcIn, destOut) here
-                             ]
-                             here),
-                        info,
-                        I )))))))
+          (LAT.I rt)))
 
 
 let unreachable_proxy_ft =
   let loc = Locations.other __LOC__ in
   let lc = LC.T (MT.bool_ false loc) in
-  let rt = RT.Computational ((Sym.fresh "return", Unit), (loc, None), LRT.I) in
+  let rt = AT.Computational ((Sym.fresh "return", Unit), (loc, None), AT.L (LAT.I ())) in
   AT.L (LAT.Constraint (lc, (loc, None), LAT.I rt))
 
 

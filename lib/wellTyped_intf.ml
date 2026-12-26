@@ -36,7 +36,6 @@ module type S = sig
 
   val function_type
     :  string ->
-    Locations.t ->
     ReturnTypes.t ArgumentTypes.t ->
     ReturnTypes.t ArgumentTypes.t t
 
