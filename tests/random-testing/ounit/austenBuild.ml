@@ -151,8 +151,36 @@ let default_spec t = Filename.concat t.out "spec.json"
 
 let exported_names = SpecExport.exported_names
 
-(* The arguments CN passes to Austen to build [fn]. *)
-let expected_argv ?max_generator_size ?(engine = "bennet") ?(fn = "decrement") ?spec t =
+(* The arguments that make Austen check ownership and compile the fixture. *)
+let source_options () =
+  [ "--check-heap-ownership";
+    "--cflag=-D";
+    "--cflag=__CN_TEST";
+    "--cflag=-D";
+    "--cflag=__AUSTEN_TEST";
+    "--cflag=-D";
+    "--cflag=STEP=1";
+    "--cflag=-I";
+    "--cflag=" ^ include_dir ();
+    "--cflag=-include";
+    "--cflag=" ^ Filename.concat (include_dir ()) "forced.h";
+    "--cflag=-D";
+    "--cflag=DEBUG";
+    "--cflag=-D";
+    "--cflag=CN_MODE"
+  ]
+
+
+(* The arguments CN passes to Austen to build [fn] from [target], by default the
+   fixture itself. *)
+let expected_argv
+      ?max_generator_size
+      ?(engine = "bennet")
+      ?(fn = "decrement")
+      ?(options = source_options ())
+      ?target
+      t
+  =
   [ "test";
     "--engine=" ^ engine;
     "--function=" ^ fn;
@@ -162,31 +190,14 @@ let expected_argv ?max_generator_size ?(engine = "bennet") ?(fn = "decrement") ?
   @ (match max_generator_size with
      | Some size -> [ "--max-generator-size=" ^ string_of_int size ]
      | None -> [])
-  @ [ "--check-heap-ownership";
-      "--cflag=-D";
-      "--cflag=__CN_TEST";
-      "--cflag=-D";
-      "--cflag=__AUSTEN_TEST";
-      "--cflag=-D";
-      "--cflag=STEP=1";
-      "--cflag=-I";
-      "--cflag=" ^ include_dir ();
-      "--cflag=-include";
-      "--cflag=" ^ Filename.concat (include_dir ()) "forced.h";
-      "--cflag=-D";
-      "--cflag=DEBUG";
-      "--cflag=-D";
-      "--cflag=CN_MODE";
-      "--";
-      Option.value spec ~default:(default_spec t);
-      t.source
-    ]
+  @ options
+  @ [ "--"; default_spec t; Option.value target ~default:t.source ]
 
 
-let assert_build_arguments ?max_generator_size ?engine ?fn t =
+let assert_build_arguments ?max_generator_size ?engine ?fn ?options ?target t =
   assert_equal
     ~printer:(String.concat "\n")
-    (expected_argv ?max_generator_size ?engine ?fn t)
+    (expected_argv ?max_generator_size ?engine ?fn ?options ?target t)
     (recorded_args t.args)
 
 
@@ -207,6 +218,73 @@ let builds ?(engine = "bennet") ?max_generator_size () _ =
   build ~engine ~extra t |> assert_status 0;
   assert_build_arguments ?max_generator_size ~engine t;
   assert_bool "the specification was not exported" (Sys.file_exists (default_spec t))
+
+
+let fulminate_build _ =
+  with_setup
+  @@ fun t ->
+  write_file
+    t.source
+    ("#ifndef __CN_INSTRUMENT\n#error missing instrumentation macro\n#endif\n"
+     ^ read_file t.source
+     ^ "\nint main(void) { return 0; }\n");
+  build
+    ~engine:"darcy"
+    ~extra:
+      [ "--with-fulminate";
+        "--only-fulminate=decrement";
+        "--source-locs-mode";
+        "--max-bump-blocks=4";
+        "--bump-block-size=32k";
+        "--without-ownership-checking"
+      ]
+    t
+  |> assert_status 0;
+  let target = Filename.concat t.out "scalar fixture.exec.o" in
+  assert_bool "missing instrumented object" (Sys.file_exists target);
+  assert_build_arguments ~engine:"darcy" ~options:[] ~target t;
+  let c = read_file (Filename.concat t.out "scalar fixture.exec.c") in
+  List.iter
+    (fun needle -> assert_contains ~needle c)
+    [ "void austen_before_each(void)";
+      ".max_bump_blocks = 4";
+      ".bump_block_size = 32768";
+      "static_scalarfixture_twice";
+      "scalar fixture.c:"
+    ];
+  assert_bool
+    "line markers would attribute generated lines to the original source"
+    (not (String.split_on_char '\n' c |> List.exists (String.starts_with ~prefix:"# ")));
+  assert_equal
+    [ "increment"; "decrement"; "twice"; "main" ]
+    (exported_names "functions" (Yojson.Safe.from_file (default_spec t)))
+
+
+(* A Fulminate dump would include its memory pool. Other targets keep the
+   caller's filter. *)
+let fulminate_excludes_memory_from_core_dumps _ =
+  let path = "/proc/self/coredump_filter" in
+  skip_if (not (Sys.file_exists path)) "needs Linux's core dump filter";
+  let filter_with extra =
+    with_setup
+    @@ fun t ->
+    let recorded = Filename.concat t.dir "filter" in
+    write_file
+      (Filename.concat t.bin "austen")
+      (Printf.sprintf "#!/bin/sh\ncat %s > %s\n" path (Filename.quote recorded));
+    build ~extra t |> assert_status 0;
+    String.trim (read_file recorded)
+  in
+  assert_equal ~printer:Fun.id (String.trim (read_file path)) (filter_with []);
+  assert_equal ~printer:Fun.id "00000000" (filter_with [ "--with-fulminate" ])
+
+
+let fulminate_output_conflict _ =
+  with_setup
+  @@ fun t ->
+  let path = Filename.concat t.out "scalar fixture.exec.c" in
+  build ~extra:[ "--with-fulminate"; "--export-spec-json"; path ] t |> assert_status 2;
+  assert_no_build t
 
 
 let flexible_array_layouts_are_isolated _ =
@@ -372,6 +450,10 @@ let suite =
   >::: [ "builds one function with bennet" >:: builds ();
          "builds one function with darcy" >:: builds ~engine:"darcy" ();
          "builds with --max-generator-size" >:: builds ~max_generator_size:32 ();
+         "compiles Fulminate before the Austen build" >:: fulminate_build;
+         "excludes memory from core dumps only with Fulminate"
+         >:: fulminate_excludes_memory_from_core_dumps;
+         "protects the specification from Fulminate output" >:: fulminate_output_conflict;
          "builds a scalar root beside flexible array layouts"
          >:: flexible_array_layouts_are_isolated;
          "refuses a specification path that is the source" >:: spec_cannot_replace_source;

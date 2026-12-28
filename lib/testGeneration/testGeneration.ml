@@ -25,3 +25,5 @@ let exported_functions (specs : exported_specs) = specs.functions
 let write_specs = SpecExport.write
 
 let function_name = SpecExport.exported_name
+
+let static_name = SpecExport.static_name

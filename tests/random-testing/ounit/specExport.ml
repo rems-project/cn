@@ -316,17 +316,17 @@ let is_boolean_view condition = function
   | _ -> false
 
 
-let integer_alias raw chain =
+let integer_alias (raw, raw_bt) chain =
   List.find_map
     (function
       | `Assoc [ ("Define", `List [ `List [ symbol; value ]; _ ]) ] ->
         let is_raw term = Yojson.Safe.equal term (`Assoc [ ("Sym", raw) ]) in
-        (match json_field "term" value with
-         | `Assoc [ ("Cast", `List [ `String "Integer"; operand ]) ]
-           when is_raw (json_field "term" operand) ->
-           Some symbol
-         | _ when is_boolean_view is_raw value ->
-           (* A _Bool is drawn as a Bool and read back as exactly one or zero. *)
+        (match (raw_bt, json_field "term" value) with
+         | `String "Bool", _ when is_boolean_view is_raw value -> Some symbol
+         | ( `Assoc [ ("Bits", _) ],
+             `Assoc [ ("Cast", `List [ `String "Integer"; operand ]) ] )
+           when Yojson.Safe.equal (json_field "bt" operand) raw_bt
+                && is_raw (json_field "term" operand) ->
            Some symbol
          | _ -> None)
       | _ -> None)
@@ -344,7 +344,7 @@ let scalar_boundaries_keep_integer_logic _ =
        let raw, actual = computational_binding fn in
        assert_equal ~msg:name ~printer:Yojson.Safe.to_string expected actual;
        let logical =
-         match integer_alias raw (json_field "internal" fn) with
+         match integer_alias (raw, actual) (json_field "internal" fn) with
          | Some symbol -> symbol
          | None -> assert_failure (name ^ " has no integer alias of its raw argument")
        in
@@ -373,9 +373,15 @@ let scalar_boundaries_keep_integer_logic _ =
       ("boolean_echo", `String "Bool")
     ];
   let boolean = named_export "functions" "boolean_echo" exported in
+  let ensures = json_field "ensures" boolean in
+  (match json_field "var" ensures with
+   | `List [ raw; `String "Bool" ] ->
+     assert_bool
+       "the Boolean return must be converted to an integer with return ? 1 : 0"
+       (Option.is_some (integer_alias (raw, `String "Bool") (json_field "body" ensures)))
+   | _ -> assert_failure "Austen requires a Bool return binder");
   let internal = json_field "internal" boolean in
-  let raw, _ = computational_binding boolean in
-  let logical = Option.get (integer_alias raw internal) in
+  let logical = Option.get (integer_alias (computational_binding boolean) internal) in
   let logical_term =
     `Assoc [ ("term", `Assoc [ ("Sym", logical) ]); ("bt", `String "Integer") ]
   in

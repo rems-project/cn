@@ -28,6 +28,10 @@ val functions_under_test
 (** The name a testing root is exported under, by which Austen selects it. *)
 val function_name : Test.t -> string
 
+(** The external name given to a static function of the given file, which is the
+    one Fulminate gives its wrappers of static functions. *)
+val static_name : string -> Sym.t -> string
+
 (** A complete specification module, prepared independently of root selection:
     every representable function definition, in source order, whether or not it
     is a testing root. *)

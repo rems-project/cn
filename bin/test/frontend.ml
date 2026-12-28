@@ -7,8 +7,7 @@ open Cn
 open Cmdliner
 
 (* Preprocessor macros defined for every `cn test` subcommand, and forwarded to
-   Austen's build of the same source. Unlike `cn instrument`, testing does not
-   define [__CN_INSTRUMENT]. *)
+   Austen's build of the same source. *)
 let test_macros = [ ("__CN_TEST", None); ("__AUSTEN_TEST", None) ]
 
 (* The frontend flags, as given on the command line. *)
@@ -86,8 +85,8 @@ let term : args Term.t =
 
 (* Set the global flags from [a], run the CN frontend on its single source
    file, and call [f] with that file's name and the checked program.
-   Linemarkers are kept, so diagnostics cite original source lines. *)
-let with_checked_program ?error_exit_code (a : args) ~f =
+   Keep line markers for diagnostics and original source locations. *)
+let with_checked_program ?error_exit_code ?save_cpp (a : args) ~f =
   Cerb_debug.debug_level := a.debug_level;
   Pp.print_level := a.print_level;
   Sym.executable_spec_enabled := true;
@@ -117,7 +116,7 @@ let with_checked_program ?error_exit_code (a : args) ~f =
     ~no_inherit_loc:a.no_inherit_loc
     ~magic_comment_char_dollar:a.magic_comment_char_dollar
     ~allow_split_magic_comments:a.allow_split_magic_comments (* Callbacks *)
-    ~save_cpp:None
+    ~save_cpp
     ~disable_linemarkers:false
     ~handle_error
     ~f:(f ~filename)

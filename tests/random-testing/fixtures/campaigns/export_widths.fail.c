@@ -30,8 +30,7 @@ void invalid_boolean_member(struct width_flagged *p)
   *(unsigned char *)&p->flag = 2;
 }
 
-/* A scalar _Bool return is read at its integer type and must reach the
-   postcondition. */
+/* The postcondition must compare the integer conversions of both Bool values. */
 _Bool wrong_boolean(_Bool x)
 /*@ ensures return == x; @*/
 {
