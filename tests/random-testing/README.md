@@ -87,6 +87,14 @@ When installing Austen against OPAM's native Z3, CI supplies
 `Z3_SYS_Z3_VERSION=5.1.0`, and adds that library directory to `LD_LIBRARY_PATH`.
 The runner uses the supplied environment and installs nothing.
 
+If a case that expects a finding passes with only a few inputs dispatched, check
+`/proc/sys/kernel/core_pattern`. When it starts with `|`, every crash is piped to
+a handler, even with `ulimit -c 0`. A Fulminate dump includes a 2 GiB pool, so
+one crash can outlast the campaign, and Austen then reports no finding. The
+runner prevents this by limiting core dumps to one byte, which also disables
+piped dumps. To do the same for a single command, prefix it with
+`prlimit --core=1`.
+
 ## Testing with Fulminate
 
 Add `--with-fulminate` to `cn test bennet` or `cn test darcy` to check memory

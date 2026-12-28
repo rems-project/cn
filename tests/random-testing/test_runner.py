@@ -56,6 +56,21 @@ class RunnerTests(unittest.TestCase):
             self.assertLess(time.monotonic(), deadline, message)
             time.sleep(0.01)
 
+    @unittest.skipUnless(sys.platform.startswith("linux"), "core dump limits are Linux-specific")
+    def test_campaign_commands_inherit_a_one_byte_core_limit(self):
+        import resource
+        limits = resource.getrlimit(resource.RLIMIT_CORE)
+        if limits[1] == 0:
+            self.skipTest("the hard core limit is zero")
+        self.addCleanup(resource.setrlimit, resource.RLIMIT_CORE, limits)
+
+        def campaign(*args, **kwargs):
+            self.run_python("import resource; print(resource.getrlimit(resource.RLIMIT_CORE)[0])")
+
+        with mock.patch.object(runner, "check_campaigns", side_effect=campaign):
+            self.assertEqual(runner.main(["--campaigns-only", "--output-dir", str(self.root)]), 0)
+        self.assertEqual((self.root / "command.log").read_text().splitlines()[-1], "1")
+
     def test_combines_output_and_preserves_arguments_with_spaces(self):
         runner.run_command(
             [sys.executable, "-c", "import sys; print(sys.argv[1]); print('stderr', file=sys.stderr)",
