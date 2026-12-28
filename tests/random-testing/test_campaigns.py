@@ -73,7 +73,7 @@ def blocked_report(engine="bennet"):
 
 def conversion_report(engine="bennet"):
     report = successful_report(engine)
-    report.update(status="error", stage="convert", exit=2, duration=None,
+    report.update(status="error", stage="convert", exit=2,
                   error={key: CONVERSION_BLOCKER[key] for key in ("kind", "blame", "message")})
     report.update({key: None for key in campaigns.CONVERSION_NULL_FIELDS})
     return report
@@ -199,6 +199,34 @@ class CampaignTests(unittest.TestCase):
         for command in self.commands[1:]:
             self.assertIn("--max-generator-size=32", command)
         self.assertTrue(all(row["actual"] == "pass" for row in self.summary()))
+
+    def test_forwards_fulminate_to_both_engines(self):
+        self.contents["cases"][0]["with_fulminate"] = True
+        self.write_manifest()
+        self.run_campaigns(self.fake_command(successful_report))
+        for command in self.commands[1:]:
+            self.assertIn("--with-fulminate", command)
+
+    def test_a_case_overrides_the_manifest_fulminate_default(self):
+        self.contents["with_fulminate"] = True
+        for override, expected in ((None, True), (False, False)):
+            with self.subTest(override=override):
+                if override is not None:
+                    self.contents["cases"][0]["with_fulminate"] = override
+                self.write_manifest()
+                self.commands.clear()
+                self.output = self.root / f"output-{override}"
+                self.output.mkdir()
+                self.run_campaigns(self.fake_command(successful_report))
+                self.assertEqual(len(self.commands), 3)
+                for command in self.commands[1:]:
+                    self.assertEqual("--with-fulminate" in command, expected)
+
+    def test_rejects_a_non_boolean_fulminate_default(self):
+        self.contents["with_fulminate"] = "yes"
+        self.write_manifest()
+        with self.assertRaisesRegex(RuntimeError, "with_fulminate must be a boolean"):
+            self.run_campaigns(self.fake_command(successful_report))
 
     def test_seed_override_replaces_the_manifest_seed(self):
         report = self.configured_report({"seed": 7}, seed=7)

@@ -28,7 +28,8 @@ The default run checks:
 - Real Bennet and Darcy campaigns for migrated fixtures, compared with the
   reviewed expectations in `campaigns.json`. Each selected function gets one
   second (or the case's own `duration_seconds`) with seed 0 by default,
-  ownership checking enabled, and a fresh report.
+  ownership checking enabled, and a fresh report. Campaigns use
+  `--with-fulminate` unless the case opts out.
 
 To run just the OUnit suites without real Austen or its build dependencies:
 
@@ -59,7 +60,8 @@ python3 -m unittest discover -s tests/random-testing -p 'test_*.py' -v
 
 Both modes require Python 3, Dune, CN's OPAM dependencies installed with
 `--with-test`, and a working C preprocessor. Activate the intended OPAM switch
-before invoking the runner, for example with `eval $(opam env)`.
+before invoking the runner, for example with `eval $(opam env)`. The Fulminate
+build test also compiles C with GCC or Clang.
 
 The full run additionally requires Austen with both `bennet,darcy` features, its
 installed runtime, Clang available as `clang`, native build tools, and Z3's native
@@ -68,14 +70,13 @@ and Austen, so `rustc` and `z3` must be on `PATH`.
 
 The Random Testing workflow separates Austen-independent unit checks from real
 harness builds and campaigns on OCaml 4.14.1. Unit checks require none of the
-Rust/Austen installation steps. Real checks require Austen at revision
-`e9a9821eb877ebbdca5716d84063ab3d7d6c7e67`, which has native per-function timing
-and multi-function selection; the published Austen 0.0.1 package predates this
-support. Install that revision and its runtime with:
+Rust/Austen installation steps. Real checks require a revision of Austen that
+supports per-input lifecycle hooks, per-function timing and multi-function
+selection. Install the pinned revision and its runtime with the following command.
 
 ```sh
 cargo install austen --git https://github.com/ZippeyKeys12/austen \
-  --rev e9a9821eb877ebbdca5716d84063ab3d7d6c7e67 --locked --features bennet,darcy
+  --rev 652937954dbd16a03c37d184a8e2f54acc3972a5 --locked --features bennet,darcy
 ```
 
 CI pins the same revision (`AUSTEN_REV` in `random-testing.yml`).
@@ -85,6 +86,42 @@ When installing Austen against OPAM's native Z3, CI supplies
 `Z3_NO_PKG_CONFIG=1`, `Z3_LIBRARY_PATH_OVERRIDE=$(opam var lib)/stublibs`, and
 `Z3_SYS_Z3_VERSION=5.1.0`, and adds that library directory to `LD_LIBRARY_PATH`.
 The runner uses the supplied environment and installs nothing.
+
+## Testing with Fulminate
+
+Add `--with-fulminate` to `cn test bennet` or `cn test darcy` to check memory
+accesses, inline assertions and nested function contracts. For example, both
+roots below meet their own contracts, but `read_invalid` violates the
+precondition of `read_zero`. Run from the repository root to see the finding.
+
+```sh
+dune exec cn -- test bennet --with-fulminate --only=read_valid,read_invalid \
+  --until-timeout=1 --output-dir /tmp/cn-fulminate \
+  tests/random-testing/fixtures/campaigns/smoke/fulminate.c
+```
+
+`--only` and `--skip` select the functions Austen calls. Use `--only-fulminate`
+and `--skip-fulminate` to choose which functions Fulminate instruments.
+`--no-run` builds the instrumented harness without running it.
+
+CN preprocesses the file with `__CN_INSTRUMENT` in addition to the usual testing
+macros and writes `NAME.exec.c` and `NAME.exec.o` in the output directory.
+Clang enables coverage for the instrumented object when available. Austen's
+before-each hook resets Fulminate with the harness as the initial owner.
+Each function takes ownership from its caller through its precondition.
+Fulminate's own memory comes from a pool reserved in that hook, so Austen's
+leak check sees only the program's allocations. The adapter is in
+`runtime/austen/` and uses the Fulminate runtime unmodified.
+
+Fulminate violations appear as crashes. On glibc, use the replay command
+printed by Austen to see the failing line in the generated C. Build with
+`--source-locs-mode` to include the original specification location when
+available.
+
+As in the original testing mode, loop invariant checks are disabled.
+Fulminate needs explicit ownership bookkeeping for dynamically allocated
+memory. Plain `malloc` and `free` do not update its ownership map.
+`--without-ownership-checking` disables ownership checks in both tools.
 
 ## Layout and diagnostics
 
@@ -113,8 +150,7 @@ Interruption stops the campaign and returns 130.
 Native reports use `budget: "function-seconds"`; their `duration` is the nominal
 sum of selected function budgets. The requested per-function budget is recorded
 at `provenance.configuration.function_duration_seconds`, while
-`duration_seconds` is null. A conversion failure has a null top-level `duration`
-because no native campaign was staged.
+`duration_seconds` is null.
 
 Command output is saved in a fresh temporary directory. Builds and OUnit also
 stream to the terminal; each campaign prints one line, marked `ok`, `CHANGED`, or
@@ -163,10 +199,6 @@ now includes heap ownership, arrays, globals, records, recursive lists and trees
 queues, and the runway state machine. Migration does not imply that either
 backend can execute every specification.
 
-The reviewed manifest covers 114 functions in 56 C fixtures: 228 engine/function
-expectations comprising 207 passes, 18 confirmed findings, and 3 inconclusive
-cases. No case is currently blocked.
-
 Specifications use mathematical integers while preserving finite C domains,
 overflow exclusions, and the original algorithms and C types. Where old casts
 wrapped, explicit modulo arithmetic retains their behavior: signed lengths cast
@@ -184,7 +216,9 @@ Clang-only `used` attribute so the native harness can locate it without adding a
 C access to that global.
 
 The exporter gives Austen finite-width C arguments and owned values, then casts
-them to mathematical integers for specification expressions. Logical structs
+them to mathematical integers for specification expressions. For `_Bool`
+arguments, results, fields and owned values, it uses Austen's `Bool` type and
+converts `b` to an integer with `b ? 1 : 0`. Logical structs
 use records, with their C storage layouts retained for native calls and memory.
 The width regressions exercise signed boundaries, `UINT64_MAX` with mathematical
 addition, canonical Boolean values, scalar ownership, nested structs passed and
@@ -195,13 +229,25 @@ raw-bitvector equality constraints supplement the original integer equalities
 so finite draws can be solved without expensive mixed integer/bitvector search.
 
 `no_args.pass.c:pred_no_args` executes with both engines.
-`test_macro.fail.c:always_fail` also executes successfully: its legacy
-finding depended on per-access ownership instrumentation, while Austen checks
-entry/exit oracles. The manifest retains its intended finding and records this
-current difference with a reason; filenames do not determine observed outcomes.
-The same distinction matters for `runway.fail.c:tick`, whose original regression
-targets an internal callee's precondition. Entry/exit testing does not establish
-that every internal call or annotated statement satisfies its specification.
+The manifest sets `with_fulminate` to `true`, so campaigns pass
+`--with-fulminate`; a case may override it. Two findings depend on it, because
+Austen alone checks only entry/exit oracles: `test_macro.fail.c:always_fail`
+reads a global without ownership, and `runway.fail.c:tick` violates an internal
+callee's precondition. The cases in `smoke/fulminate.c` check a valid transfer,
+a wrong value and missing ownership in a nested call.
+
+Cases set `with_fulminate` to `false` when Fulminate cannot test them:
+
+- Functions that reach plain `malloc` or `free`, which do not update Fulminate's
+  ownership map. A correct function would produce a false finding, and an
+  incorrect one would produce a finding that hides its real bug.
+- `bounds.pass.c`, `range.pass.c` and `range.fail.c`, whose specifications
+  contain `2^64`. Fulminate emits it as a C literal, which does not compile.
+- `export_widths.pass.c`, on which Fulminate raises
+  `Invalid_argument("Bytes.create")`.
+
+When adding a case that expects a finding, replay it to confirm that the reported
+failure is the intended one.
 
 The array functions in `export_widths.pass.c` (`aggregate_echo`,
 `owned_aggregate`, `fixed_array`, `quantified_array`, and `empty_array`) have

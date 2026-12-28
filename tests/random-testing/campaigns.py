@@ -103,6 +103,8 @@ def load_manifest(path):
     duration = counter(manifest, "duration_seconds")
     require(duration > 0, "duration_seconds must be positive")
     counter(manifest, "seed")
+    require(type(manifest.get("with_fulminate", False)) is bool,
+            "with_fulminate must be a boolean")
     cases = manifest.get("cases")
     require(type(cases) is list and cases, "manifest cases must be a nonempty list")
     fixture_root = (path.parent / "fixtures/campaigns").resolve()
@@ -133,6 +135,8 @@ def load_manifest(path):
         require(selection not in selections, f"duplicate fixture/function selection: {relative}:{name}")
         selections.add(selection)
         sources.add(source)
+        require(type(case.get("with_fulminate", False)) is bool,
+                f"{case_id}: with_fulminate must be a boolean")
         for field in ("max_generator_size", "duration_seconds"):
             if field in case:
                 require(type(case[field]) is int and 0 < case[field] <= UINT64_MAX,
@@ -214,7 +218,7 @@ def classify_report(report, status, *, fn, engine, duration, seed, max_generator
         ("check_heap_ownership", True), ("effective_check_heap_ownership", True),
     ):
         _expect(report, field, value)
-    _expect(report, "duration", None if report.get("stage") == "convert" else duration)
+    _expect(report, "duration", duration)
     provenance = report.get("provenance")
     require(type(provenance) is dict, "campaign report has no provenance object")
     configuration = provenance.get("configuration")
@@ -366,8 +370,9 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
     build_directory = Path(os.environ.get("DUNE_BUILD_DIR", "_build"))
     executable = (REPO_ROOT / build_directory / "default/bin/main.exe").resolve()
     for case in manifest["cases"]:
-        # A case may widen its own window; the manifest value is the default.
+        # A case may override the manifest's window and use of Fulminate.
         duration = case.get("duration_seconds", manifest["duration_seconds"])
+        with_fulminate = case.get("with_fulminate", manifest.get("with_fulminate", False))
         for selected_engine in engines:
             expected = case["expected"][selected_engine]
             output = root / case["id"] / selected_engine
@@ -387,6 +392,7 @@ def check_campaigns(output_root, timeout, run_command, *, manifest_path=None, en
                 "test", selected_engine,
                 "--only=" + case["function"], "--until-timeout=" + str(duration),
                 "--seed=" + str(seed),
+                *(["--with-fulminate"] if with_fulminate else []),
                 *([] if size is None else ["--max-generator-size=" + str(size)]),
             ]
             rerun = shlex.join(

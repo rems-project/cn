@@ -140,6 +140,7 @@ let add_helper c name pointer iargs output bindings value =
 let rec convert c ct raw =
   match ct with
   | Sctypes.Integer Sctypes.IntegerTypes.Bool ->
+    (* Austen has no Bool-to-Integer cast. Use raw ? 1 : 0 for CN expressions. *)
     ([], CLogicalFuns.bool_ite_1_0 (value_bt c ct) raw loc)
   | Sctypes.Integer _ -> ([], MakeTerm.cast_ (value_bt c ct) raw loc)
   | Pointer _ | Void -> ([], raw)
@@ -399,7 +400,9 @@ let lower_return c ct rt =
   | AT.Computational ((s, bt), info, AT.L body) ->
     let body = lower_lat c Fun.id (fun () -> Sym.Set.empty) (lat_of_lrt body) in
     (match ct with
-     | Sctypes.Struct _ ->
+     | Sctypes.Struct _ | Sctypes.Integer Sctypes.IntegerTypes.Bool ->
+       (* Bind the C result at its storage type and convert it for the
+          postcondition using the same conversion as for arguments. *)
        let raw = fresh c "return" in
        let raw_bt = storage_bt ct in
        let bindings, value = convert c ct (sym raw raw_bt) in
@@ -407,10 +410,7 @@ let lower_return c ct rt =
          ( (raw, raw_bt),
            info,
            AT.L (lrt_of_lat (prepend (bindings @ [ Define (s, value) ]) body)) )
-     | _ ->
-       (* A scalar return is a value, not an object: Austen takes a _Bool one at
-       its integer type, unlike _Bool storage. *)
-       AT.Computational ((s, logical_bt c bt), info, AT.L (lrt_of_lat body)))
+     | _ -> AT.Computational ((s, logical_bt c bt), info, AT.L (lrt_of_lat body)))
   | _ -> failwith "todo: ghost return"
 
 

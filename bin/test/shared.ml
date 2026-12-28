@@ -22,7 +22,8 @@ type invocation =
     seed : string option;
     exit_fast : bool;
     max_generator_size : int option;
-    without_ownership_checking : bool
+    without_ownership_checking : bool;
+    fulminate : Instrumented.options option
   }
 
 (* Remove [path] and everything below it, without following symbolic links. *)
@@ -62,46 +63,57 @@ let prepare (inv : invocation) : unit =
     let spec =
       match outputs with Some (spec, _, _) -> Some spec | None -> inv.export_spec_json
     in
+    let refuse_symlink what path =
+      match (Unix.lstat path).st_kind with
+      | S_LNK -> fail "the %s is a symbolic link, which is not followed: %s" what path
+      | _ | (exception Unix.Unix_error _) -> ()
+    in
+    let fulminate_files =
+      match (inv.fulminate, inv.output_dir, inv.frontend.files) with
+      | Some _, Some dir, [ source ] ->
+        let c, obj = Instrumented.paths dir source in
+        [ ("Fulminate C file", c); ("Fulminate object file", obj) ]
+      | _ -> []
+    in
+    let named what = Option.map (fun path -> (what, path)) in
+    let written =
+      List.filter_map
+        Fun.id
+        [ named "Tyche" inv.output_tyche; named "specification" spec ]
+      @ fulminate_files
+    in
     (* An output that is an input, directly or through a link, would replace
        the source it is exported from. *)
-    let refuse_input what path =
-      match Option.bind path (Frontend.input_at inv.frontend) with
-      | Some input ->
-        fail "the %s path is the input file %s; refusing to overwrite it." what input
-      | None -> ()
+    List.iter
+      (fun (what, path) ->
+         match Frontend.input_at inv.frontend path with
+         | Some input ->
+           fail "the %s path is the input file %s; refusing to overwrite it." what input
+         | None -> ())
+      written;
+    let rec refuse_conflicts = function
+      | [] -> ()
+      | (what, path) :: rest ->
+        List.iter
+          (fun (other, other_path) ->
+             if Frontend.same_file path other_path then
+               fail "the %s path conflicts with the %s: %s" what other path)
+          rest;
+        refuse_conflicts rest
     in
-    refuse_input "specification" spec;
-    refuse_input "Tyche" inv.output_tyche;
+    let report =
+      match outputs with
+      | Some (_, report, _) when not inv.dont_run -> [ ("campaign report", report) ]
+      | _ -> []
+    in
+    refuse_conflicts (written @ report);
+    List.iter (fun (what, path) -> refuse_symlink what path) fulminate_files;
     if not inv.dont_run then (
-      let report = Option.map (fun (_, report, _) -> report) outputs in
-      let same a b =
-        match (a, b) with Some a, Some b -> Frontend.same_file a b | _ -> false
-      in
       (* Clearing or filling a findings directory that is a symbolic link
          would remove and write files outside the output directory. *)
       Option.iter
-        (fun (_, _, findings) ->
-           match (Unix.lstat findings).st_kind with
-           | S_LNK ->
-             fail
-               "the findings directory is a symbolic link, which a campaign does not \
-                follow: %s"
-               findings
-           | _ | (exception Unix.Unix_error _) -> ())
+        (fun (_, _, findings) -> refuse_symlink "findings directory" findings)
         outputs;
-      Option.iter
-        (fun report ->
-           if same (Some report) spec then
-             fail "the specification path conflicts with the campaign report: %s" report)
-        report;
-      Option.iter
-        (fun tyche ->
-           if same (Some tyche) report || same (Some tyche) spec then
-             fail
-               "the Tyche path conflicts with the campaign report or the specification: \
-                %s"
-               tyche)
-        inv.output_tyche;
       (* The earlier report, including a dangling symlink, and Austen's
          findings. Anything else in the findings directory is not Austen's and
          is kept. *)
@@ -122,10 +134,20 @@ let prepare (inv : invocation) : unit =
           Austen.executable
           Austen.install_hint
     in
+    let instrumentation =
+      Option.map (fun opts -> (opts, Instrumented.preprocessed_file ())) inv.fulminate
+    in
+    let frontend =
+      if Option.is_some instrumentation then
+        { inv.frontend with macros = Instrumented.macros @ inv.frontend.macros }
+      else
+        inv.frontend
+    in
     Frontend.with_checked_program
+      ?save_cpp:(Option.map snd instrumentation)
       ~error_exit_code:2
-      inv.frontend
-      ~f:(fun ~filename:source ~cerb_conf:_ ~prog5 ~ail_prog ~statement_locs:_ ~paused ->
+      frontend
+      ~f:(fun ~filename:source ~cerb_conf ~prog5 ~ail_prog ~statement_locs:_ ~paused ->
         let _, sigma = ail_prog in
         (* Prepare the complete module before root selection so selector
            positions are independent of --only/--skip; write it only after a
@@ -180,7 +202,23 @@ let prepare (inv : invocation) : unit =
          | Sys_error msg -> fail "cannot write the specification: %s" msg);
         let duration = Option.value inv.until_timeout ~default:10 in
         let check_heap_ownership = not inv.without_ownership_checking in
-        let cflags = Austen.cflags inv.frontend in
+        let source, cflags =
+          match instrumentation with
+          | None -> (source, Austen.cflags inv.frontend)
+          | Some (opts, pp_file) ->
+            ( Instrumented.prepare
+                ~print_steps:inv.print_steps
+                ~source
+                ~cc:inv.frontend.cc
+                ~output_dir
+                ~without_ownership_checking:inv.without_ownership_checking
+                ~cerb_conf
+                ~ail_prog
+                ~prog5
+                opts
+                pp_file,
+              [] )
+        in
         let names = String.concat ", " fns in
         let error fmt =
           Printf.ksprintf
@@ -386,8 +424,8 @@ module Flags = struct
 
   let only_fulminate =
     let doc =
-      "Only check the pre- and post-conditions of this function (or comma-separated \
-       names)"
+      "With --with-fulminate, instrument only this function (or comma-separated names). \
+       Does not select which functions Austen tests."
     in
     Term.(
       const List.concat
@@ -399,8 +437,8 @@ module Flags = struct
 
   let skip_fulminate =
     let doc =
-      "Skip checking the pre- and post-conditions of this function (or comma-separated \
-       names)"
+      "With --with-fulminate, skip instrumentation of this function (or comma-separated \
+       names). Does not change Austen's selection."
     in
     Term.(
       const List.concat
@@ -849,6 +887,7 @@ let mk_term
           exit_fast
           max_generator_size
           without_ownership_checking
+          fulminate
       =
       { engine;
         frontend;
@@ -863,7 +902,8 @@ let mk_term
         seed;
         exit_fast;
         max_generator_size;
-        without_ownership_checking
+        without_ownership_checking;
+        fulminate
       }
     in
     const make
@@ -881,16 +921,14 @@ let mk_term
     $ Flags.exit_fast
     $ Flags.max_generator_size
     $ Instrument.Flags.without_ownership_checking
+    $ Instrumented.term
+        ~docs:s_compilation
+        ~experimental_docs:(experimental_section s_compilation)
+        ~skip:Flags.skip_fulminate
+        ~only:Flags.only_fulminate
   in
   const run
   $ (invocation
-     $- Instrument.Flags.source_locs_mode
-     $- Instrument.Flags.correct_missing_ownership_mode
-     $- Instrument.Flags.remove_uninterp
-     $- Instrument.Flags.experimental_ownership_stack_mode
-          ~docs:(experimental_section s_compilation)
-     $- Flags.only_fulminate
-     $- Flags.skip_fulminate
      $- Flags.gen_max_unfolds
      $- Term.product Flags.sanitize Flags.no_sanitize
      $- Flags.print_seed
@@ -917,8 +955,6 @@ let mk_term
      $- Flags.print_discard_info ~docs:(experimental_section s_logging)
      $- Flags.print_timing_info ~docs:(experimental_section s_logging)
      $- Flags.progress_backtracks ~docs:(experimental_section s_logging)
-     $- Instrument.Flags.max_bump_blocks
-     $- Instrument.Flags.bump_block_size
      $- Flags.max_input_alloc
      $- Flags.dsl_log_dir
      $- Flags.disable_specialization

@@ -1,0 +1,39 @@
+; The Fulminate runtime and its Austen adapter as one object, for
+; `cn test --with-fulminate`. The runtime sources are used unmodified.
+
+; The flags of libcn_exec.a (runtime/libcn/lib/dune), which is built from the
+; same sources.
+
+(env
+ (release
+  (c_flags -std=gnu11 -O2 -g -Wall -fdiagnostics-color=always))
+ (dev
+  (c_flags
+   (:include ../libcn/lib/c_flags.sexp))))
+
+(rule
+ (target libcn_austen.o)
+ (deps
+  no_stdio.h
+  (glob_files ../libcn/include/cn-executable/*.h)
+  (:src
+   austen.c
+   (glob_files ../libcn/src/cn-executable/*.c)))
+ (action
+  (run
+   %{cc}
+   -include
+   no_stdio.h
+   -I
+   ../libcn/include
+   -r
+   -nostdlib
+   %{src}
+   -o
+   %{target})))
+
+(install
+ (files
+  (libcn_austen.o as runtime/libcn_austen.o))
+ (section lib)
+ (package cn))

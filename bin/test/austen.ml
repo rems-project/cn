@@ -8,12 +8,12 @@ let executable = "austen"
 
 let install_hint =
   "cargo install austen --git https://github.com/ZippeyKeys12/austen --rev \
-   e9a9821eb877ebbdca5716d84063ab3d7d6c7e67 --locked --features bennet,darcy"
+   652937954dbd16a03c37d184a8e2f54acc3972a5 --locked --features bennet,darcy"
 
 
-(* The first executable regular file named [executable] on [PATH]. An empty
+(* The first executable regular file named [name] on [PATH]. An empty
    [PATH] entry names the current directory, as for the shell. *)
-let find_executable () : string option =
+let find_executable ?(name = executable) () : string option =
   let is_executable path =
     try
       match (Unix.stat path).st_kind with
@@ -27,7 +27,7 @@ let find_executable () : string option =
   Option.value ~default:"" (Sys.getenv_opt "PATH")
   |> String.split_on_char ':'
   |> List.find_map (fun dir ->
-    let path = Filename.concat (if String.equal dir "" then "." else dir) executable in
+    let path = Filename.concat (if String.equal dir "" then "." else dir) name in
     if is_executable path then Some path else None)
 
 
@@ -94,7 +94,7 @@ let campaign_options ~duration ~report ~crashes ~output_tyche ~seed ~exit_fast =
 
 
 (* The directories Austen files findings under, below [--crashes]. *)
-let finding_kinds = [ "crash"; "postcondition-failing" ]
+let finding_kinds = [ "crash"; "postcondition-failing"; "hook-failing" ]
 
 (* The signals that ask CN to stop: an interrupt, which CN reports as exit
    status 130, and the three that end it. SIGQUIT is among them because Austen
@@ -162,7 +162,7 @@ let run (argv : string list) : (Unix.process_status, string) result =
                 if not (List.mem Int.equal signal ignored) then
                   Sys.set_signal signal Signal_default)
              stop_signals;
-           Unix.execv (List.hd argv) (Array.of_list argv)
+           Unix.execvp (List.hd argv) (Array.of_list argv)
          with
          | Unix.Unix_error (err, _, _) ->
            let message = Unix.error_message err in

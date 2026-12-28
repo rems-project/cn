@@ -46,6 +46,7 @@ let doc =
   \    Engines: bennet (random backtracking search, the default) and darcy \
    (symbolic/SMT-based). Both run through the external Austen tool, which must be on \
    PATH; lucas is not supported.\n\
+  \    Use --with-fulminate to check the instrumented C code during testing.\n\
   \    The export subcommand writes the specification JSON without testing."
 
 

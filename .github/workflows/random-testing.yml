@@ -42,7 +42,7 @@ jobs:
     env:
       CC: gcc
       AUSTEN_REPOSITORY: https://github.com/ZippeyKeys12/austen
-      AUSTEN_REV: e9a9821eb877ebbdca5716d84063ab3d7d6c7e67
+      AUSTEN_REV: 652937954dbd16a03c37d184a8e2f54acc3972a5
       AUSTEN_FEATURES: bennet,darcy
       RUSTUP_TOOLCHAIN: 1.99.1
       Z3_OPAM_VERSION: 5.1.0

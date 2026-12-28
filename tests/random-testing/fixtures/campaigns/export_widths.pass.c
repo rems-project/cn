@@ -91,8 +91,8 @@ struct width_flagged {
   _Bool flag;
 };
 
-/* A _Bool member is a Bool in storage on both sides of the call, while a scalar
-   _Bool return (boolean_echo) is a value at its integer type. */
+/* Like a scalar _Bool, the flag stays Bool at the call boundary and becomes
+   an integer in the specification through flag ? 1 : 0. */
 struct width_flagged flagged_echo(struct width_flagged value)
 /*@ ensures return == value;
             return.flag == 0 || return.flag == 1; @*/

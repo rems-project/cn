@@ -782,9 +782,15 @@ let c_signature sigma (fn : Sym.t) : (string * Sctypes.t) list * Sctypes.t =
   | _ -> raise (Unrepresentable "no C declaration")
 
 
+(* The external name given to a static function of the given file. This must
+   agree with the name Fulminate gives its wrappers of static functions. *)
+let static_name filename (fn : Sym.t) : string =
+  Fulminate.Utils.static_prefix filename ^ "_" ^ Sym.pp_string fn
+
+
 let test_name filename (test : Test.t) : string =
   if test.is_static then
-    Fulminate.Utils.static_prefix filename ^ "_" ^ Sym.pp_string test.fn
+    static_name filename test.fn
   else
     Sym.pp_string test.fn
 
