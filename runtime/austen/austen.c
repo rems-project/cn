@@ -2,7 +2,7 @@
 // provides: its default allocator, failure callback and ownership state.
 
 #include <assert.h>
-#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include <cn-executable/utils.h>
