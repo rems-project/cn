@@ -260,6 +260,25 @@ let fulminate_build _ =
     (exported_names "functions" (Yojson.Safe.from_file (default_spec t)))
 
 
+(* A Fulminate dump would include its memory pool. Other targets keep the
+   caller's filter. *)
+let fulminate_excludes_memory_from_core_dumps _ =
+  let path = "/proc/self/coredump_filter" in
+  skip_if (not (Sys.file_exists path)) "needs Linux's core dump filter";
+  let filter_with extra =
+    with_setup
+    @@ fun t ->
+    let recorded = Filename.concat t.dir "filter" in
+    write_file
+      (Filename.concat t.bin "austen")
+      (Printf.sprintf "#!/bin/sh\ncat %s > %s\n" path (Filename.quote recorded));
+    build ~extra t |> assert_status 0;
+    String.trim (read_file recorded)
+  in
+  assert_equal ~printer:Fun.id (String.trim (read_file path)) (filter_with []);
+  assert_equal ~printer:Fun.id "00000000" (filter_with [ "--with-fulminate" ])
+
+
 let fulminate_output_conflict _ =
   with_setup
   @@ fun t ->
@@ -432,6 +451,8 @@ let suite =
          "builds one function with darcy" >:: builds ~engine:"darcy" ();
          "builds with --max-generator-size" >:: builds ~max_generator_size:32 ();
          "compiles Fulminate before the Austen build" >:: fulminate_build;
+         "excludes memory from core dumps only with Fulminate"
+         >:: fulminate_excludes_memory_from_core_dumps;
          "protects the specification from Fulminate output" >:: fulminate_output_conflict;
          "builds a scalar root beside flexible array layouts"
          >:: flexible_array_layouts_are_isolated;

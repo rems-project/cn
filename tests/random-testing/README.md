@@ -89,11 +89,10 @@ The runner uses the supplied environment and installs nothing.
 
 If a case that expects a finding passes with only a few inputs dispatched, check
 `/proc/sys/kernel/core_pattern`. When it starts with `|`, every crash is piped to
-a handler, even with `ulimit -c 0`. A Fulminate dump includes a 2 GiB pool, so
-one crash can outlast the campaign, and Austen then reports no finding. The
-runner prevents this by limiting core dumps to one byte, which also disables
-piped dumps. To do the same for a single command, prefix it with
-`prlimit --core=1`.
+a handler. Austen sets the core size limit to zero, but Linux ignores that limit
+for pipes. Austen drops a crash that takes longer than two seconds. With
+`--with-fulminate`, CN therefore excludes memory from the dumps of Austen's
+harness, because they would include Fulminate's 2 GiB pool.
 
 ## Testing with Fulminate
 

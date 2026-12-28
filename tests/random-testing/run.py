@@ -24,26 +24,6 @@ FIXTURES = Path("tests/random-testing/fixtures/austen")
 MAX_ANNOTATIONS = 10
 
 
-def disable_core_dumps():
-    """Keep crashing campaign inputs from dumping core.
-
-    Fulminate reserves a 2 GiB pool, so piping one dump to a crash handler can
-    outlast a campaign, and Austen then reports no finding. Linux ignores a
-    limit of zero when the pattern is a pipe, but one byte disables both kinds.
-    """
-    if not sys.platform.startswith("linux"):
-        return
-    import resource
-
-    _, hard = resource.getrlimit(resource.RLIMIT_CORE)
-    try:
-        resource.setrlimit(resource.RLIMIT_CORE, (1, hard))
-        pattern = Path("/proc/sys/kernel/core_pattern").read_text().strip()
-        print(f"Core dumps disabled (core_pattern: {pattern})", flush=True)
-    except (OSError, ValueError) as error:
-        print(f"Warning: could not disable core dumps: {error}", file=sys.stderr, flush=True)
-
-
 def command_process_groups(pid):
     """Find descendant groups, including Austen's separate session."""
     own_group = os.getpgrp()
@@ -368,7 +348,6 @@ def main(argv=None):
         if not (args.unit_only or args.campaigns_only):
             check_builds(output_root, args.timeout)
         if not (args.unit_only or args.builds_only):
-            disable_core_dumps()
             check_campaigns(output_root, args.timeout, run_status, seed=args.seed)
     except (OSError, RuntimeError) as error:
         # The reason comes last, where a reader of a long log starts.

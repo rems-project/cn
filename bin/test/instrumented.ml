@@ -143,6 +143,18 @@ let append_harness_support ~source ~prog5 (opts : options) c =
       (String.concat "" aliases))
 
 
+(* Fulminate reserves a pool of about 2 GiB. Linux pipes a core dump to a crash
+   handler regardless of the core size limit, and Austen drops a crash that then
+   takes too long. Exclude all memory from the dumps of this process's children,
+   which inherit the filter. Systems without the filter need no change. *)
+let exclude_memory_from_core_dumps () =
+  try
+    Out_channel.with_open_gen [ Open_wronly ] 0 "/proc/self/coredump_filter" (fun oc ->
+      Out_channel.output_string oc "0")
+  with
+  | Sys_error _ -> ()
+
+
 let prepare
       ~print_steps
       ~source

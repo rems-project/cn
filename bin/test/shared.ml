@@ -293,6 +293,8 @@ let prepare (inv : invocation) : unit =
         if inv.print_steps then
           print_endline
             ("Running: " ^ Filename.quote_command (List.hd argv) (List.tl argv));
+        if Option.is_some instrumentation then
+          Instrumented.exclude_memory_from_core_dumps ();
         let code =
           match Austen.run argv with
           | Error msg -> error "could not run '%s': %s" exe msg
