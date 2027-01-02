@@ -24,6 +24,8 @@ module RecordMap : module type of Map.Make (MembersKey)
 
 val records : Sym.t RecordMap.t ref
 
+val option_datatypes : (BaseTypes.t * AilSyntax.sigma_cn_datatype) list ref
+
 val augment_record_map : ?cn_sym:Sym.t -> BaseTypes.t -> unit
 
 val lookup_records_map : BaseTypes.t -> Sym.t

@@ -162,6 +162,11 @@ module RecordMap = Map.Make (MembersKey)
 
 let records = ref RecordMap.empty
 
+(* Option types met so far, each with the datatype generated for it *)
+let option_datatypes : (BT.t * Sym.t cn_datatype) list ref = ref []
+
+let option_value_id = Id.make (Locations.other __LOC__) "value"
+
 let generic_cn_dt_sym = Sym.fresh "cn_datatype"
 
 let create_id_from_sym ?(lowercase = false) sym =
@@ -263,12 +268,45 @@ let rec bt_to_cn_base_type = function
   | List bt -> CN_list (bt_to_cn_base_type bt)
   | Tuple bts -> CN_tuple (List.map bt_to_cn_base_type bts)
   | Set bt -> CN_set (bt_to_cn_base_type bt)
-  | Option MemByte ->
-    if !experimental_unions then
-      bt_to_cn_base_type (Bits (Unsigned, 8))
-    else
-      failwith (__LOC__ ^ ": TODO Option")
-  | Option _ -> failwith (__LOC__ ^ ": TODO Option")
+  | Option MemByte when !experimental_unions -> bt_to_cn_base_type (Bits (Unsigned, 8))
+  | Option bt -> CN_datatype (option_datatype bt).cn_dt_name
+
+
+(* option<bt> is represented as a datatype, generated on first use:
+   datatype cn_option_bt { cn_option_bt_none {}, cn_option_bt_some { bt value } } *)
+and option_datatype bt =
+  match List.find_opt (fun (bt', _) -> BT.equal bt bt') !option_datatypes with
+  | Some (_, dt) -> dt
+  | None ->
+    let is_ident_char = function
+      | 'a' .. 'z' | 'A' .. 'Z' | '0' .. '9' -> true
+      | _ -> false
+    in
+    let bt_str =
+      String.map (fun c -> if is_ident_char c then c else '_') (Pp.plain (BT.pp bt))
+    in
+    let name = "cn_option_" ^ bt_str in
+    let dt =
+      { cn_dt_magic_loc = Cerb_location.unknown;
+        cn_dt_loc = Cerb_location.unknown;
+        cn_dt_name = Sym.fresh name;
+        cn_dt_cases =
+          [ (Sym.fresh (name ^ "_none"), []);
+            (Sym.fresh (name ^ "_some"), [ (option_value_id, bt_to_cn_base_type bt) ])
+          ]
+      }
+    in
+    option_datatypes := !option_datatypes @ [ (bt, dt) ];
+    dt
+
+
+let option_none_sym bt = fst (List.nth (option_datatype bt).cn_dt_cases 0)
+
+let option_some_sym bt = fst (List.nth (option_datatype bt).cn_dt_cases 1)
+
+let option_elem_bt = function
+  | BT.Option bt -> bt
+  | bt -> failwith (__LOC__ ^ ": Not an option type: " ^ Pp.plain (BT.pp bt))
 
 
 let str_of_cn_bitvector_type sign size =
@@ -480,6 +518,8 @@ let get_underscored_typedef_string_from_bt ?(is_record = false) bt =
      | BT.Record _ ->
        let sym = lookup_records_map_with_default bt in
        Some ("struct_" ^ Sym.pp_string sym)
+     | BT.Option elem_bt ->
+       Some ("struct_" ^ Sym.pp_string (option_datatype elem_bt).cn_dt_name)
      | _ -> None)
 
 
@@ -1241,7 +1281,9 @@ let rec cn_to_ail_expr_aux
         else
           find_dt_from_constructor constr_sym dts'
     in
-    let parent_dt, _members = find_dt_from_constructor sym env.datatypes in
+    let parent_dt, _members =
+      find_dt_from_constructor sym (env.datatypes @ List.map snd !option_datatypes)
+    in
     let res_sym = Sym.fresh_anon () in
     let res_ident = A.(AilEident res_sym) in
     let ctype_ = C.(Pointer (C.no_qualifiers, mk_ctype (Struct parent_dt.cn_dt_name))) in
@@ -1628,10 +1670,41 @@ let rec cn_to_ail_expr_aux
         (ail_expr_, b, s)
     in
     dest d ~spec_mode (b, s, mk_expr ail_expr_)
-  | CN_None _bt -> failwith (__LOC__ ^ ": TODO CN_None")
-  | CN_Some _ -> failwith (__LOC__ ^ ": TODO CN_Some")
-  | IsSome _ -> failwith (__LOC__ ^ ": TODO IsSome")
-  | GetOpt _ -> failwith (__LOC__ ^ ": TODO GetOpt")
+  | CN_None bt ->
+    let constructor = Constructor (option_none_sym bt, []) in
+    cn_to_ail_expr_aux
+      env
+      ~spec_mode
+      (IT (constructor, basetype, Locations.other __LOC__))
+      d
+  | CN_Some t ->
+    let constructor =
+      Constructor (option_some_sym (TN.get_bt t), [ (option_value_id, t) ])
+    in
+    cn_to_ail_expr_aux
+      env
+      ~spec_mode
+      (IT (constructor, basetype, Locations.other __LOC__))
+      d
+  (* convert_to_cn_bool(e->tag == CN_OPTION_BT_SOME) *)
+  | IsSome t ->
+    let b, s, e = cn_to_ail_expr_aux env ~spec_mode t PassBack in
+    let some_sym = option_some_sym (option_elem_bt (TN.get_bt t)) in
+    let tag_sym = generate_sym_with_suffix ~suffix:"" ~uppercase:true some_sym in
+    let here = Locations.other __LOC__ in
+    let tag = A.(AilEmemberofptr (e, Id.make here "tag")) in
+    let has_some_tag = A.(AilEbinary (mk_expr tag, Eq, mk_expr (AilEident tag_sym))) in
+    dest d ~spec_mode (b, s, mk_expr (wrap_with_convert_to has_some_tag BT.Bool))
+  (* e->u.cn_option_bt_some->value *)
+  | GetOpt t ->
+    let b, s, e = cn_to_ail_expr_aux env ~spec_mode t PassBack in
+    let some_sym = option_some_sym (option_elem_bt (TN.get_bt t)) in
+    let here = Locations.other __LOC__ in
+    let u = A.(AilEmemberofptr (e, Id.make here "u")) in
+    let some =
+      A.(AilEmemberof (mk_expr u, create_id_from_sym ~lowercase:true some_sym))
+    in
+    dest d ~spec_mode (b, s, mk_expr A.(AilEmemberofptr (mk_expr some, option_value_id)))
   | FromBytes _ -> failwith (__LOC__ ^ ": TODO FromBytes")
   | FromBytesInit _ -> failwith (__LOC__ ^ ": TODO FromBytesInit")
   | FromBytesGood _ -> failwith (__LOC__ ^ ": TODO FromBytesGood")

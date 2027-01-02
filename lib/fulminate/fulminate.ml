@@ -714,6 +714,9 @@ let main
   let record_defs = Records.generate_all_record_strs () in
   let fn_call_ghost_args_injs = generate_fn_call_ghost_args_injs env prog5 in
   let cn_ghost_enum = generate_ghost_enum prog5 in
+  let option_type_defs, option_function_defs, option_function_decls =
+    generate_c_option_types env ~no_datatypes:(List.is_empty sigm.cn_datatypes)
+  in
   (* Forward declarations and CN types *)
   let cn_header_decls_list =
     List.concat
@@ -746,10 +749,13 @@ let main
         ];
         (if List.is_empty c_datatype_defs then [] else [ "/* CN DATATYPES */" ]);
         List.map snd c_datatype_defs;
+        (if List.is_empty option_type_defs then [] else [ "/* CN OPTION TYPES */" ]);
+        option_type_defs;
         [ "\n\n/* OWNERSHIP FUNCTIONS */\n\n";
           ownership_function_decls;
           "/* CONVERSION FUNCTIONS */\n";
           conversion_function_decls;
+          option_function_decls;
           "/* RECORD FUNCTIONS */\n";
           record_fun_decls;
           c_function_decls;
@@ -772,6 +778,7 @@ let main
       record_fun_defs;
       "/* CONVERSION */\n";
       conversion_function_defs;
+      option_function_defs;
       "/* OWNERSHIP FUNCTIONS */\n";
       ownership_function_defs;
       "/* CN FUNCTIONS */\n";
